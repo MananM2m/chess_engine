@@ -57,9 +57,6 @@ Studio, add the configuration directory immediately before the executable name.
 .\build\release\benchmarks\Release\chess_benchmarks.exe
 ```
 
-The benchmark runner currently reports that no benchmarks are implemented.
-Future workloads will measure perft and search separately.
-
 ## Repository layout
 
 | Path | Purpose |

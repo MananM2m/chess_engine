@@ -1,0 +1,123 @@
+#include "engine/types.hpp"
+
+using namespace chess;
+
+constexpr bool checkSquares() {
+    for (int i = 0; i < NO_SQUARE; ++i) {
+        Square square = static_cast<Square>(i);
+
+        if (rankOf(square) != i / 8)
+            return false;
+
+        if (fileOf(square) != i % 8)
+            return false;
+
+        if (!isValidSquare(square))
+            return false;
+
+        if (makeSquare(rankOf(square), fileOf(square)) != square)
+            return false;
+    }
+
+    return true;
+}
+
+constexpr bool checkMakeSquare() {
+    for (int rank = -1; rank <= 8; ++rank) {
+        for (int file = -1; file <= 8; ++file) {
+
+            Square square = makeSquare(rank, file);
+
+            if (rank < 0 || rank >= 8 || file < 0 || file >= 8) {
+                if (square != NO_SQUARE)
+                    return false;
+            } else {
+                if (square != rank * 8 + file)
+                    return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+constexpr bool checkIsValidSquare() {
+    for (int i = 0; i <= 255; ++i) {
+        Square square = static_cast<Square>(i);
+
+        if (isValidSquare(square) != (i < 64))
+            return false;
+    }
+
+    return true;
+}
+
+constexpr bool checkColors() {
+    for (int i = 0; i < 2; ++i) {
+        Color color = static_cast<Color>(i);
+
+        if (oppositeColor(color) != 1 - i)
+            return false;
+
+        if (oppositeColor(oppositeColor(color)) != color)
+            return false;
+    }
+
+    return true;
+}
+
+constexpr bool checkPieces() {
+    for (int i = 0; i < NO_PIECE; ++i) {
+        Piece piece = static_cast<Piece>(i);
+
+        if (colorOf(piece) != i / 6)
+            return false;
+
+        if (typeOf(piece) != i % 6)
+            return false;
+
+        if (makePiece(colorOf(piece), typeOf(piece)) != piece)
+            return false;
+    }
+
+    return true;
+}
+
+constexpr bool checkMakePiece() {
+    for (int c = 0; c <= 255; ++c) {
+        for (int t = 0; t <= 255; ++t) {
+
+            Color color = static_cast<Color>(c);
+            PieceType type = static_cast<PieceType>(t);
+
+            Piece piece = makePiece(color, type);
+
+            if (c >= 2 || t >= 6) {
+                if (piece != NO_PIECE)
+                    return false;
+            } else {
+                if (piece != c * 6 + t)
+                    return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+static_assert(checkSquares());
+static_assert(checkMakeSquare());
+static_assert(checkIsValidSquare());
+static_assert(checkColors());
+static_assert(checkPieces());
+static_assert(checkMakePiece());
+
+static_assert(sizeof(Bitboard) == 8);
+static_assert(sizeof(Square) == 1);
+static_assert(sizeof(Piece) == 1);
+static_assert(sizeof(PieceType) == 1);
+static_assert(sizeof(Color) == 1);
+
+static_assert(NO_SQUARE == 64);
+static_assert(NO_PIECE == 12);
+static_assert(NO_PIECE_TYPE == 6);
