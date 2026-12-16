@@ -31,3 +31,22 @@ The core should remain usable without a protocol session. Perft tests will drive
 move generation directly, bypassing search and evaluation. The browser build will
 expose a small WebAssembly boundary to TypeScript. Training tools and datasets
 will stay outside the runtime library.
+
+## File map for the rules engine
+
+Dependencies point one way. A file may include files earlier in this chain, never later ones:
+
+`types` → `bitboard` → `attacks` → `board` → `position` → `move` → `movegen` → `main`
+
+| File | Contents |
+| --- | --- |
+| `include/engine/types.hpp` | `Color`, `PieceType`, `Piece`, `Square`. No logic. |
+| `include/engine/constants.hpp` | File and rank masks, starting-position bitboards. |
+| `core/bitboard` | `Bitboard` type and bit helpers (`setBit`, `testBit`, `popCount`, `lsb`, print). |
+| `core/attacks` | Knight, king, pawn and slider attack sets. |
+| `core/board` | Twelve piece bitboards, occupancy bitboards, placing and removing pieces. |
+| `core/position` | `Board` plus side to move, castling rights, en passant square, clocks. FEN parsing. |
+| `core/move` | `Move` (from, to, promotion, flags) and conversion to and from text such as `e2e4`. |
+| `core/movegen` | Pseudo-legal generation, legality filter, perft. |
+| `src/main.cpp` | Terminal game: print board, read move, apply it. |
+| `tests/test_*.cpp` | One test file per module. |
