@@ -67,7 +67,7 @@ namespace chess {
     }
 
     constexpr Piece makePiece(Color color, PieceType type) noexcept{
-        if(color > 1 || type > 5 ){
+        if(color > BLACK || type >= NO_PIECE_TYPE ){
             return NO_PIECE;
         }
         return static_cast<Piece>(type+color*6);
