@@ -7,6 +7,8 @@
 
 namespace chess {
 
+    void printBitboard(Bitboard board, std::ostream& out);
+
     constexpr Bitboard squareMask(Square square) noexcept{
         assert(isValidSquare(square));
         return Bitboard(1) << square;
@@ -52,6 +54,81 @@ namespace chess {
         return std::popcount(board);
     }
 
-    void printBitboard(Bitboard board, std::ostream& out);
+    constexpr Bitboard shiftNorth(Bitboard board) noexcept{
+        return board << N;
+    }
 
+    constexpr Bitboard shiftSouth(Bitboard board) noexcept{
+        return board >> -S;
+    }
+
+    constexpr Bitboard shiftEast(Bitboard board) noexcept{
+        return (board & ~FILE_H) << E;
+    }
+
+    constexpr Bitboard shiftWest(Bitboard board) noexcept{
+        return (board & ~FILE_A) >> -W;
+    }
+
+    constexpr Bitboard shiftNorthEast(Bitboard board) noexcept{
+        return (board & ~FILE_H) << NE;
+    }
+
+    constexpr Bitboard shiftNorthWest(Bitboard board) noexcept{
+        return (board & ~FILE_A) << NW;
+    }
+
+    constexpr Bitboard shiftSouthEast(Bitboard board) noexcept{
+        return (board & ~FILE_H) >> -SE;
+    }
+
+    constexpr Bitboard shiftSouthWest(Bitboard board) noexcept{
+        return (board & ~FILE_A) >> -SW;
+    }
+    
+    constexpr Bitboard shift(Bitboard board, Direction direction) noexcept{
+        switch (direction){
+            case N:
+                return shiftNorth(board);
+            case S:
+                return shiftSouth(board);
+            case W:
+                return shiftWest(board);
+            case E:
+                return shiftEast(board);
+            case NW:
+                return shiftNorthWest(board);
+            case NE:
+                return shiftNorthEast(board);
+            case SW:
+                return shiftSouthWest(board);
+            case SE:
+                return shiftSouthEast(board);
+            default:
+                return EMPTY_BOARD;
+        }
+    }
+
+    template<Direction D>
+    constexpr Bitboard shift(Bitboard board) noexcept {
+        static_assert(
+            D == N  || D == S  || D == E  || D == W ||
+            D == NE || D == NW || D == SE || D == SW
+        );
+        return shift(board, D);
+    }
+
+    constexpr Bitboard northFill(Bitboard board) noexcept{
+        board |= board << N;
+        board |= board << 2*N;
+        board |= board << 4*N;
+        return board;
+    }
+
+    constexpr Bitboard southFill(Bitboard board) noexcept{
+        board |= board >> -S;
+        board |= board >> -2*S;
+        board |= board >> -4*S;
+        return board;
+    }
 }
