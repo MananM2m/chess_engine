@@ -23,6 +23,7 @@ Everything is under namespace "chess"
 - Bitboard Visualization
 - Directional Shifting
 - Directional Fill Operations
+- Bit Scanning and Iteration
 - Implementation Conventions
 
 ---
@@ -631,9 +632,161 @@ Fill operations do not account for blockers or piece movement rules.
 
 ---
 
-# 12. Implementation Conventions
 
-## 12.1 Coordinate System
+# 12. Bit Scanning and Iteration
+
+Source: `include/engine/core/bitboard.hpp`
+
+Bit scanning utilities identify, isolate, and remove set bits without
+iterating through every square on the chessboard.
+
+## 12.1 Bit Isolation and Removal
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isolateLSB(Bitboard board)` | `Bitboard` | Returns a mask containing only the least significant set bit. |
+| `clearLSB(Bitboard board)` | `Bitboard` | Returns the bitboard with its least significant set bit removed. |
+
+Both functions return `EMPTY_BOARD` when given an empty bitboard and
+do not modify the original bitboard.
+
+### Implementation Details
+
+- Least significant bit isolation uses the two's complement identity:
+  `board & -board`.
+- Least significant bit removal uses Kernighan's identity:
+  `board & (board - 1)`.
+- Both operations require no loops.
+
+## 12.2 Bit Scanning
+
+| Function | Return Type | Description |
+|---|---|---|
+| `lsb(Bitboard board)` | `Square` | Returns the square corresponding to the least significant set bit. |
+| `msb(Bitboard board)` | `Square` | Returns the square corresponding to the most significant set bit. |
+
+Both functions return `NO_SQUARE` when given an empty bitboard.
+
+### Implementation Details
+
+- `lsb()` uses `std::countr_zero()` to determine the lowest set bit index.
+- `msb()` uses `std::countl_zero()` to determine the highest set bit index.
+- Neither function modifies the original bitboard.
+- Both functions require no loops.
+
+### Examples
+
+    lsb(FULL_BOARD)  // A1
+    msb(FULL_BOARD)  // H8
+    lsb(CENTER)      // D4
+    msb(CENTER)      // E5
+    lsb(EMPTY_BOARD) // NO_SQUARE
+    msb(EMPTY_BOARD) // NO_SQUARE
+
+## 12.3 Bit Extraction
+
+| Function | Return Type | Description |
+|---|---|---|
+| `popLSB(Bitboard& board)` | `Square` | Returns and removes the least significant set bit. |
+| `popMSB(Bitboard& board)` | `Square` | Returns and removes the most significant set bit. |
+
+Both functions:
+
+- Modify the original bitboard through a reference.
+- Remove exactly one set bit from a nonempty bitboard.
+- Return `NO_SQUARE` when given an empty bitboard.
+- Leave empty bitboards unchanged.
+- Require no loops.
+
+### Efficient Iteration
+
+Bit extraction allows iteration through occupied squares rather than
+checking every square on the board.
+
+    Bitboard remaining = board;
+
+    while (remaining != EMPTY_BOARD) {
+        Square square = popLSB(remaining);
+
+        // Process occupied square
+    }
+
+`popLSB()` extracts squares in ascending index order.
+
+`popMSB()` extracts squares in descending index order.
+
+A local copy should be used when the original bitboard must be preserved.
+
+### Computational Complexity
+
+For a generalized bitboard containing n bits and k set bits:
+
+| Iteration Method | Complexity |
+|---|---|
+| Full-board scanning | O(n) |
+| Set-bit extraction | O(k) |
+
+For a fixed 64-bit chessboard, both approaches have a constant upper bound,
+but set-bit extraction requires fewer iterations for sparse bitboards.
+
+## 12.4 Bitboard Predicates
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isEmpty(Bitboard board)` | `bool` | Returns true if the bitboard contains no set bits. |
+| `hasSingleBit(Bitboard board)` | `bool` | Returns true if the bitboard contains exactly one set bit. |
+| `hasMultipleBits(Bitboard board)` | `bool` | Returns true if the bitboard contains at least two set bits. |
+
+### Behavior
+
+| Population Count | isEmpty | hasSingleBit | hasMultipleBits |
+|---:|---|---|---|
+| 0 | true | false | false |
+| 1 | false | true | false |
+| 2 or more | false | false | true |
+
+### Implementation Details
+
+- `isEmpty()` compares the bitboard against zero.
+- `hasSingleBit()` uses `std::has_single_bit()`.
+- `hasMultipleBits()` checks whether any bits remain after removing
+  the least significant set bit.
+
+These functions avoid unnecessary full population counts.
+
+## 12.5 Mathematical Properties
+
+For any bitboard:
+
+- The union of its isolated LSB and cleared-LSB bitboard equals the
+  original bitboard.
+- Its isolated LSB and cleared-LSB bitboard do not overlap.
+- Bit isolation and removal never introduce new set bits.
+
+For any nonempty bitboard:
+
+- Isolating the LSB produces exactly one set bit.
+- Clearing the LSB decreases the population count by exactly one.
+- Repeated extraction terminates after exactly k iterations, where k
+  is the original population count.
+
+## 12.6 Implementation Characteristics
+
+All functions in this section:
+
+- Support compile-time evaluation through `constexpr`.
+- Are declared `noexcept`.
+- Use fixed-width unsigned bitboard arithmetic.
+- Require no internal loops.
+
+Depending on the compiler, target architecture, and optimization settings,
+these operations may translate into dedicated CPU instructions such as
+BSF, BSR, TZCNT, LZCNT, BLSI, and BLSR.
+
+
+# Implementation Conventions
+
+## Coordinate System
 
 - Square indices range from 0 through 63.
 - A1 corresponds to the least significant bit.
@@ -641,7 +794,7 @@ Fill operations do not account for blockers or piece movement rules.
 - Rank and file indices are zero-based.
 - Displayed chess ranks are one-based.
 
-## 12.2 Input Validation
+## Input Validation
 
 Functions that explicitly support invalid inputs return appropriate
 sentinel values.
@@ -652,7 +805,7 @@ assertions to detect programming errors during development.
 Assertions may be disabled in Release builds. Callers must therefore
 respect the documented function preconditions.
 
-## 12.3 Compile-Time Evaluation
+## Compile-Time Evaluation
 
 Small utility functions are implemented using `constexpr` where appropriate.
 
@@ -666,7 +819,7 @@ This permits:
 Compile-time evaluation is required when these functions are used in
 constant-expression contexts, but ordinary runtime calls are also supported.
 
-## 12.4 Memory and Integer Types
+## Memory and Integer Types
 
 - Bitboards use unsigned 64-bit integers.
 - Core enumerations use fixed-width 8-bit underlying types.
@@ -675,7 +828,7 @@ constant-expression contexts, but ordinary runtime calls are also supported.
 - Mutable bitboard utilities accept references.
 - Non-mutating bitboard utilities generally accept values.
 
-## 12.5 Testing
+## Testing
 
 The implemented utility modules are validated through compile-time assertions,
 exhaustive tests over small input domains, and independent reference
@@ -685,7 +838,7 @@ implementations.
 |---|---|
 | `tests/test_types.cpp` | Type encodings, coordinate conversion, and piece utilities. |
 | `tests/test_constants.cpp` | Board masks, mask generation, constants, and direction offsets. |
-| `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, and fill operations. |
+| `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, fill operations, bit scanning, isolation, extraction, reconstruction, and predicate validation |
 
 Runtime visualization is used to verify bitboard display output.
 

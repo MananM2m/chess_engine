@@ -131,4 +131,48 @@ namespace chess {
         board |= board >> -4*S;
         return board;
     }
+
+    constexpr Bitboard isolateLSB(Bitboard board) noexcept{
+        if(board == 0){return EMPTY_BOARD;}
+        return board & (~board + 1);
+    }
+
+    constexpr Bitboard clearLSB(Bitboard board) noexcept{
+        return board ^ isolateLSB(board);
+    }
+
+    constexpr Square lsb(Bitboard board) noexcept{
+        return Square(std::countr_zero(board));
+    }
+
+    constexpr Square msb(Bitboard board) noexcept{
+        if(board == 0){return NO_SQUARE;}
+        return Square(BOARD_SIZE-1-std::countl_zero(board));
+    }
+
+    constexpr Square popLSB(Bitboard& board) noexcept{
+        if(isEmpty(board)){return NO_SQUARE;}
+        Square r = lsb(board);
+        clearBit(board, r);
+        return r;
+    }
+
+    constexpr Square popMSB(Bitboard& board) noexcept{
+        if(isEmpty(board)){return NO_SQUARE;}
+        Square r = msb(board);
+        clearBit(board, r);
+        return r;
+    }
+
+    constexpr bool isEmpty(Bitboard board) noexcept{
+        return board == 0;
+    }
+
+    constexpr bool hasSingleBit(Bitboard board) noexcept{
+        return std::has_single_bit(board);
+    }
+
+    constexpr bool hasMultipleBits(Bitboard board) noexcept{
+        return clearLSB(board) != 0;
+    }
 }

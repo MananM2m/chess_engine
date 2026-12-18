@@ -937,3 +937,583 @@ static_assert(checkFillProperties(),
 
 static_assert(checkFillDistribution(),
               "Fill distributive property failed");
+
+// Bit scanning and iteration tests
+
+constexpr Bitboard scanTestBoards[] = {
+    EMPTY_BOARD,
+    FULL_BOARD,
+    CORNERS,
+    CENTER,
+    EXTENDED_CENTER,
+    BOARD_EDGES,
+    LIGHT_SQUARES,
+    DARK_SQUARES,
+    WHITE_HALF,
+    BLACK_HALF,
+    QUEENSIDE,
+    KINGSIDE,
+    RANK_1,
+    RANK_8,
+    FILE_A,
+    FILE_H,
+    0x123456789ABCDEF0ULL,
+    0xFEDCBA9876543210ULL
+};
+
+// Independent reference implementations
+
+constexpr Square referenceLSB(Bitboard board) {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        if (board & (Bitboard{1} << i))
+            return static_cast<Square>(i);
+    }
+
+    return NO_SQUARE;
+}
+
+constexpr Square referenceMSB(Bitboard board) {
+    for (int i = BOARD_SIZE - 1; i >= 0; --i) {
+        if (board & (Bitboard{1} << i))
+            return static_cast<Square>(i);
+    }
+
+    return NO_SQUARE;
+}
+
+// Test empty board behavior
+
+constexpr bool checkEmptyBoardScanning() {
+    Bitboard board = EMPTY_BOARD;
+
+    if (isolateLSB(board) != EMPTY_BOARD)
+        return false;
+
+    if (clearLSB(board) != EMPTY_BOARD)
+        return false;
+
+    if (lsb(board) != NO_SQUARE)
+        return false;
+
+    if (msb(board) != NO_SQUARE)
+        return false;
+
+    if (popLSB(board) != NO_SQUARE || board != EMPTY_BOARD)
+        return false;
+
+    if (popMSB(board) != NO_SQUARE || board != EMPTY_BOARD)
+        return false;
+
+    if (!isEmpty(board))
+        return false;
+
+    if (hasSingleBit(board))
+        return false;
+
+    if (hasMultipleBits(board))
+        return false;
+
+    return true;
+}
+
+// Test every individual square
+
+constexpr bool checkSingleSquareScanning() {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        Square square = static_cast<Square>(i);
+        Bitboard board = Bitboard{1} << i;
+
+        if (lsb(board) != square)
+            return false;
+
+        if (msb(board) != square)
+            return false;
+
+        if (isolateLSB(board) != board)
+            return false;
+
+        if (clearLSB(board) != EMPTY_BOARD)
+            return false;
+
+        if (isEmpty(board))
+            return false;
+
+        if (!hasSingleBit(board))
+            return false;
+
+        if (hasMultipleBits(board))
+            return false;
+
+        Bitboard copy = board;
+
+        if (popLSB(copy) != square)
+            return false;
+
+        if (copy != EMPTY_BOARD)
+            return false;
+
+        copy = board;
+
+        if (popMSB(copy) != square)
+            return false;
+
+        if (copy != EMPTY_BOARD)
+            return false;
+    }
+
+    return true;
+}
+
+// Test every unique pair of occupied squares
+
+constexpr bool checkTwoSquareScanning() {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        for (int j = i + 1; j < BOARD_SIZE; ++j) {
+
+            Bitboard low = Bitboard{1} << i;
+            Bitboard high = Bitboard{1} << j;
+            Bitboard board = low | high;
+
+            if (lsb(board) != static_cast<Square>(i))
+                return false;
+
+            if (msb(board) != static_cast<Square>(j))
+                return false;
+
+            if (isolateLSB(board) != low)
+                return false;
+
+            if (clearLSB(board) != high)
+                return false;
+
+            if (isEmpty(board))
+                return false;
+
+            if (hasSingleBit(board))
+                return false;
+
+            if (!hasMultipleBits(board))
+                return false;
+
+            Bitboard copy = board;
+
+            if (popLSB(copy) != static_cast<Square>(i))
+                return false;
+
+            if (copy != high)
+                return false;
+
+            copy = board;
+
+            if (popMSB(copy) != static_cast<Square>(j))
+                return false;
+
+            if (copy != low)
+                return false;
+        }
+    }
+
+    return true;
+}
+
+// Test scanning on predefined bitboards
+
+constexpr bool checkMultiSquareScanning() {
+    for (Bitboard board : scanTestBoards) {
+
+        Square lowest = referenceLSB(board);
+        Square highest = referenceMSB(board);
+
+        if (lsb(board) != lowest)
+            return false;
+
+        if (msb(board) != highest)
+            return false;
+
+        Bitboard expectedLSB = EMPTY_BOARD;
+
+        if (lowest != NO_SQUARE)
+            expectedLSB = Bitboard{1} << lowest;
+
+        if (isolateLSB(board) != expectedLSB)
+            return false;
+
+        if (clearLSB(board) != (board & ~expectedLSB))
+            return false;
+    }
+
+    return true;
+}
+
+// Test complete ascending extraction
+
+constexpr bool checkFullBoardPopLSB() {
+    Bitboard board = FULL_BOARD;
+
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        Bitboard previous = board;
+
+        Square square = popLSB(board);
+
+        if (square != static_cast<Square>(i))
+            return false;
+
+        if (board != (previous & ~(Bitboard{1} << i)))
+            return false;
+
+        if (std::popcount(board) != BOARD_SIZE - i - 1)
+            return false;
+    }
+
+    if (board != EMPTY_BOARD)
+        return false;
+
+    if (popLSB(board) != NO_SQUARE)
+        return false;
+
+    return board == EMPTY_BOARD;
+}
+
+// Test complete descending extraction
+
+constexpr bool checkFullBoardPopMSB() {
+    Bitboard board = FULL_BOARD;
+
+    for (int i = BOARD_SIZE - 1; i >= 0; --i) {
+        Bitboard previous = board;
+
+        Square square = popMSB(board);
+
+        if (square != static_cast<Square>(i))
+            return false;
+
+        if (board != (previous & ~(Bitboard{1} << i)))
+            return false;
+
+        if (std::popcount(board) != i)
+            return false;
+    }
+
+    if (board != EMPTY_BOARD)
+        return false;
+
+    if (popMSB(board) != NO_SQUARE)
+        return false;
+
+    return board == EMPTY_BOARD;
+}
+
+// Test ascending extraction and reconstruction
+
+constexpr bool checkLSBReconstruction() {
+    for (Bitboard original : scanTestBoards) {
+        Bitboard remaining = original;
+        Bitboard reconstructed = EMPTY_BOARD;
+
+        int previousSquare = -1;
+        int iterations = 0;
+
+        while (remaining != EMPTY_BOARD) {
+            if (iterations >= BOARD_SIZE)
+                return false;
+
+            Bitboard previousBoard = remaining;
+            Square square = popLSB(remaining);
+
+            if (!isValidSquare(square))
+                return false;
+
+            if (square <= previousSquare)
+                return false;
+
+            Bitboard mask = Bitboard{1} << square;
+
+            if (!(previousBoard & mask))
+                return false;
+
+            if (remaining != (previousBoard & ~mask))
+                return false;
+
+            reconstructed |= mask;
+            previousSquare = square;
+            ++iterations;
+        }
+
+        if (reconstructed != original)
+            return false;
+
+        if (iterations != std::popcount(original))
+            return false;
+    }
+
+    return true;
+}
+
+// Test descending extraction and reconstruction
+
+constexpr bool checkMSBReconstruction() {
+    for (Bitboard original : scanTestBoards) {
+        Bitboard remaining = original;
+        Bitboard reconstructed = EMPTY_BOARD;
+
+        int previousSquare = BOARD_SIZE;
+        int iterations = 0;
+
+        while (remaining != EMPTY_BOARD) {
+            if (iterations >= BOARD_SIZE)
+                return false;
+
+            Bitboard previousBoard = remaining;
+            Square square = popMSB(remaining);
+
+            if (!isValidSquare(square))
+                return false;
+
+            if (square >= previousSquare)
+                return false;
+
+            Bitboard mask = Bitboard{1} << square;
+
+            if (!(previousBoard & mask))
+                return false;
+
+            if (remaining != (previousBoard & ~mask))
+                return false;
+
+            reconstructed |= mask;
+            previousSquare = square;
+            ++iterations;
+        }
+
+        if (reconstructed != original)
+            return false;
+
+        if (iterations != std::popcount(original))
+            return false;
+    }
+
+    return true;
+}
+
+// Test predicates for all possible population counts
+
+constexpr bool checkBitboardPredicates() {
+    Bitboard board = EMPTY_BOARD;
+
+    for (int i = 0; i <= BOARD_SIZE; ++i) {
+
+        if (isEmpty(board) != (i == 0))
+            return false;
+
+        if (hasSingleBit(board) != (i == 1))
+            return false;
+
+        if (hasMultipleBits(board) != (i > 1))
+            return false;
+
+        if (i < BOARD_SIZE)
+            board |= Bitboard{1} << i;
+    }
+
+    return true;
+}
+
+// Test mathematical properties of LSB operations
+
+constexpr bool checkLSBProperties() {
+    for (Bitboard board : scanTestBoards) {
+
+        Bitboard isolated = isolateLSB(board);
+        Bitboard cleared = clearLSB(board);
+
+        // Isolated and remaining bits must not overlap
+
+        if ((isolated & cleared) != EMPTY_BOARD)
+            return false;
+
+        // Combining them must reconstruct the original
+
+        if ((isolated | cleared) != board)
+            return false;
+
+        // Neither operation may introduce new bits
+
+        if ((isolated & board) != isolated)
+            return false;
+
+        if ((cleared & board) != cleared)
+            return false;
+
+        if (board != EMPTY_BOARD) {
+
+            if (std::popcount(isolated) != 1)
+                return false;
+
+            if (std::popcount(cleared) !=
+                std::popcount(board) - 1)
+                return false;
+
+            if (isolated != squareMask(lsb(board)))
+                return false;
+        }
+    }
+
+    return true;
+}
+
+// Test pseudorandom bitboards
+
+constexpr bool checkRandomBitScanning() {
+    Bitboard board = 0x123456789ABCDEF0ULL;
+
+    for (int i = 0; i < 256; ++i) {
+        board ^= board << 13;
+        board ^= board >> 7;
+        board ^= board << 17;
+
+        Square lowest = referenceLSB(board);
+        Square highest = referenceMSB(board);
+
+        if (lsb(board) != lowest)
+            return false;
+
+        if (msb(board) != highest)
+            return false;
+
+        int population = std::popcount(board);
+
+        if (isEmpty(board) != (population == 0))
+            return false;
+
+        if (hasSingleBit(board) != (population == 1))
+            return false;
+
+        if (hasMultipleBits(board) != (population > 1))
+            return false;
+
+        Bitboard lowMask = lowest == NO_SQUARE
+            ? EMPTY_BOARD
+            : Bitboard{1} << lowest;
+
+        Bitboard highMask = highest == NO_SQUARE
+            ? EMPTY_BOARD
+            : Bitboard{1} << highest;
+
+        if (isolateLSB(board) != lowMask)
+            return false;
+
+        if (clearLSB(board) != (board & ~lowMask))
+            return false;
+
+        Bitboard copy = board;
+
+        if (popLSB(copy) != lowest)
+            return false;
+
+        if (copy != (board & ~lowMask))
+            return false;
+
+        copy = board;
+
+        if (popMSB(copy) != highest)
+            return false;
+
+        if (copy != (board & ~highMask))
+            return false;
+    }
+
+    return true;
+}
+
+// Known LSB results
+
+static_assert(lsb(EMPTY_BOARD) == NO_SQUARE);
+static_assert(lsb(FULL_BOARD) == A1);
+static_assert(lsb(CENTER) == D4);
+static_assert(lsb(FILE_H) == H1);
+static_assert(lsb(RANK_8) == A8);
+
+// Known MSB results
+
+static_assert(msb(EMPTY_BOARD) == NO_SQUARE);
+static_assert(msb(FULL_BOARD) == H8);
+static_assert(msb(CENTER) == E5);
+static_assert(msb(FILE_A) == A8);
+static_assert(msb(RANK_1) == H1);
+
+// Known isolation results
+
+static_assert(isolateLSB(EMPTY_BOARD) == EMPTY_BOARD);
+static_assert(isolateLSB(FULL_BOARD) == squareMask(A1));
+static_assert(isolateLSB(CENTER) == squareMask(D4));
+static_assert(isolateLSB(squareMask(H8)) == squareMask(H8));
+
+// Known clearing results
+
+static_assert(clearLSB(EMPTY_BOARD) == EMPTY_BOARD);
+static_assert(clearLSB(squareMask(A1)) == EMPTY_BOARD);
+static_assert(clearLSB(squareMask(H8)) == EMPTY_BOARD);
+
+static_assert(clearLSB(FULL_BOARD) ==
+              0xFFFFFFFFFFFFFFFEULL);
+
+// Explicit 32-bit boundary tests
+
+static_assert(lsb(squareMask(H4)) == H4);
+static_assert(msb(squareMask(H4)) == H4);
+
+static_assert(lsb(squareMask(A5)) == A5);
+static_assert(msb(squareMask(A5)) == A5);
+
+static_assert(lsb(squareMask(H8)) == H8);
+static_assert(msb(squareMask(H8)) == H8);
+
+// Known predicate results
+
+static_assert(isEmpty(EMPTY_BOARD));
+static_assert(!isEmpty(FULL_BOARD));
+
+static_assert(!hasSingleBit(EMPTY_BOARD));
+static_assert(hasSingleBit(squareMask(A1)));
+static_assert(hasSingleBit(squareMask(H8)));
+static_assert(!hasSingleBit(CENTER));
+
+static_assert(!hasMultipleBits(EMPTY_BOARD));
+static_assert(!hasMultipleBits(squareMask(A1)));
+static_assert(hasMultipleBits(CENTER));
+static_assert(hasMultipleBits(FULL_BOARD));
+
+// Execute comprehensive compile-time tests
+
+static_assert(checkEmptyBoardScanning(),
+              "Empty board scanning failed");
+
+static_assert(checkSingleSquareScanning(),
+              "Single-square scanning failed");
+
+static_assert(checkTwoSquareScanning(),
+              "Two-square scanning failed");
+
+static_assert(checkMultiSquareScanning(),
+              "Multi-square scanning failed");
+
+static_assert(checkFullBoardPopLSB(),
+              "Full-board LSB extraction failed");
+
+static_assert(checkFullBoardPopMSB(),
+              "Full-board MSB extraction failed");
+
+static_assert(checkLSBReconstruction(),
+              "LSB reconstruction failed");
+
+static_assert(checkMSBReconstruction(),
+              "MSB reconstruction failed");
+
+static_assert(checkBitboardPredicates(),
+              "Bitboard predicates failed");
+
+static_assert(checkLSBProperties(),
+              "LSB mathematical properties failed");
+
+static_assert(checkRandomBitScanning(),
+              "Random bit scanning failed");
