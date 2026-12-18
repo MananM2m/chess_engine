@@ -1,6 +1,6 @@
 # Chess Engine
 
-A C++20 project for a portable chess engine that will run as a native UCI program
+A C++ project for a portable chess engine that will run as a native UCI program
 and eventually power an interactive browser interface.
 
 **Version 0.1.0** establishes the build and module structure. The executable prints
@@ -17,6 +17,8 @@ The planned core uses 64-bit bitboards. Negamax with alpha-beta pruning will cal
 a handcrafted evaluator, with a custom NNUE evaluator planned later. A UCI adapter
 will serve native clients. A TypeScript interface will use a WebAssembly build of
 the same core.
+
+See the [API reference](docs/API_REFERENCE.md) for a documentation of the entire structure of the project
 
 See the [architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md).
 
