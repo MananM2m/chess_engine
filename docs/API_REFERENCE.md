@@ -1,0 +1,849 @@
+
+# Chess Engine API Reference
+
+## Overview
+
+This document provides a reference for all the implemented types, enumerations,
+constants, and functions.
+
+Everything is under namespace "chess"
+
+---
+
+## Table of Contents
+
+- Core Types
+- Enumerations
+- Core Type Utilities
+- Engine Constants
+- Board Masks
+- Mask Generation
+- Bitboard Manipulation
+- Population Counting
+- Bitboard Visualization
+- Directional Shifting
+- Directional Fill Operations
+- Bit Scanning and Iteration
+- Implementation Conventions
+
+---
+
+# 1. Core Types
+
+Source: `include/engine/types.hpp`
+
+## Type Aliases
+
+| Type | Underlying Type | Description |
+|---|---|---|
+| `Bitboard` | `std::uint64_t` | A 64-bit unsigned integer representing a set of chessboard squares. |
+
+Each bit in a bitboard corresponds to exactly one square on the chessboard.
+
+A set bit indicates that a square belongs to the represented set.
+
+---
+
+# 2. Enumerations
+
+## 2.1 Color
+
+Underlying type: `std::uint8_t`
+
+| Enumerator | Value | Description |
+|---|---:|---|
+| `WHITE` | 0 | White |
+| `BLACK` | 1 | Black |
+
+The encoding allows the opposite color to be calculated using XOR with 1.
+
+## 2.2 PieceType
+
+Underlying type: `std::uint8_t`
+
+Represents a piece category
+
+| Enumerator | Value |
+|---|---:|
+| `PAWN` | 0 |
+| `KNIGHT` | 1 |
+| `BISHOP` | 2 |
+| `ROOK` | 3 |
+| `QUEEN` | 4 |
+| `KING` | 5 |
+| `NO_PIECE_TYPE` | 6 |
+
+
+## 2.3 Square
+
+Underlying type: `std::uint8_t`
+
+Represents the 64 squares of a chessboard and one invalid-square sentinel.
+
+The engine uses little-endian rank-file mapping.
+
+| Rank | A | B | C | D | E | F | G | H |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 |
+| 7 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 |
+| 6 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 |
+| 5 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 |
+| 4 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 |
+| 3 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 |
+| 2 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+| 1 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+
+- `A1 = 0`
+- `H8 = 63`
+- `NO_SQUARE = 64`
+
+Square indices are calculated using:
+
+    square = rank * 8 + file
+
+Both rank and file indices are zero-based.
+
+## 2.4 Piece
+
+Underlying type: `std::uint8_t`
+
+Represents a piece with both its color and piece type encoded.
+
+| White Piece | Value | Black Piece | Value |
+|---|---:|---|---:|
+| `W_PAWN` | 0 | `B_PAWN` | 6 |
+| `W_KNIGHT` | 1 | `B_KNIGHT` | 7 |
+| `W_BISHOP` | 2 | `B_BISHOP` | 8 |
+| `W_ROOK` | 3 | `B_ROOK` | 9 |
+| `W_QUEEN` | 4 | `B_QUEEN` | 10 |
+| `W_KING` | 5 | `B_KING` | 11 |
+
+`NO_PIECE = 12` represents the absence of a piece.
+
+The encoding follows:
+
+    piece = color * 6 + pieceType
+
+Piece color and type can therefore be extracted mathematically without
+requiring lookup tables or switch statements.
+
+## 2.5 Direction
+
+Source: `include/engine/constants.hpp`
+
+Underlying type: `std::int8_t`
+
+Represents directional offsets between adjacent chessboard squares.
+
+| Enumerator | Value | Direction |
+|---|---:|---|
+| `N` | 8 | North |
+| `S` | -8 | South |
+| `E` | 1 | East |
+| `W` | -1 | West |
+| `NE` | 9 | Northeast |
+| `NW` | 7 | Northwest |
+| `SE` | -7 | Southeast |
+| `SW` | -9 | Southwest |
+
+Direction offsets alone do not guarantee valid movement. Board boundaries
+must be considered when applying them to square indices or bitboards.
+
+---
+
+# 3. Core Type Utilities
+
+Source: `include/engine/types.hpp`
+
+All functions in this section support compile-time evaluation.
+
+## 3.1 Square Utilities
+
+| Function | Return Type | Description |
+|---|---|---|
+| `rankOf(Square square)` | `int` | Returns the zero-based rank index of a valid square. |
+| `fileOf(Square square)` | `int` | Returns the zero-based file index of a valid square. |
+| `makeSquare(int rank, int file)` | `Square` | Constructs a square from zero-based rank and file indices. |
+| `isValidSquare(Square square)` | `bool` | Determines whether a square represents a valid chessboard location. |
+
+### Input Contracts
+
+- `rankOf()` and `fileOf()` require a valid square.
+- Invalid coordinates passed to `makeSquare()` return `NO_SQUARE`.
+- `isValidSquare()` returns false for `NO_SQUARE` and out-of-range values.
+
+### Implementation Details
+
+- Rank extraction uses a right shift by three bits.
+- File extraction uses a bitwise AND with the value 7.
+- Square construction combines shifted rank bits with file bits.
+
+### Examples
+
+    rankOf(E4)       // 3
+    fileOf(E4)       // 4
+    makeSquare(3, 4) // E4
+    makeSquare(8, 0) // NO_SQUARE
+
+## 3.2 Color Utilities
+
+| Function | Return Type | Description |
+|---|---|---|
+| `oppositeColor(Color color)` | `Color` | Returns the opposite chess color using XOR with 1. |
+
+Requires a valid color.
+
+## 3.3 Piece Utilities
+
+| Function | Return Type | Description |
+|---|---|---|
+| `makePiece(Color color, PieceType type)` | `Piece` | Constructs a colored piece from its color and type. |
+| `colorOf(Piece piece)` | `Color` | Extracts the color of a valid piece. |
+| `typeOf(Piece piece)` | `PieceType` | Extracts the category of a valid piece. |
+
+### Input Contracts
+
+- Invalid colors or piece types passed to `makePiece()` return `NO_PIECE`.
+- `colorOf()` and `typeOf()` require a valid colored piece.
+- `NO_PIECE` is not a valid input to either extraction function.
+
+### Examples
+
+    makePiece(WHITE, KNIGHT) // W_KNIGHT
+    makePiece(BLACK, QUEEN)  // B_QUEEN
+    colorOf(B_ROOK)          // BLACK
+    typeOf(W_BISHOP)         // BISHOP
+
+---
+
+# 4. Engine Constants
+
+Source: `include/engine/constants.hpp`
+
+## 4.1 Board Dimensions
+
+| Constant | Value | Description |
+|---|---:|---|
+| `NUM_FILES` | 8 | Number of files on the board. |
+| `NUM_RANKS` | 8 | Number of ranks on the board. |
+| `BOARD_SIZE` | 64 | Total number of squares. |
+| `NUM_COLORS` | 2 | Number of chess colors. |
+| `NUM_PIECE_TYPES` | 6 | Number of piece categories. |
+| `NUM_PIECES` | 12 | Number of colored piece categories. |
+
+Derived relationships:
+
+    BOARD_SIZE = NUM_FILES * NUM_RANKS
+    NUM_PIECES = NUM_PIECE_TYPES * NUM_COLORS
+
+## 4.2 Search Configuration Constants
+
+| Constant | Value | Description |
+|---|---:|---|
+| `MAX_MOVES` | 256 | Planned maximum capacity of a move list. |
+| `MAX_PLY` | 128 | Planned maximum search ply limit. |
+| `MATE_SCORE` | 30000 | Reserved checkmate evaluation magnitude. |
+| `INFINITY_SCORE` | 32000 | Planned search score boundary. |
+
+These constants are defined in preparation for future search and move
+generation modules. Their associated functionality is not yet implemented.
+
+---
+
+# 5. Board Masks
+
+Source: `include/engine/constants.hpp`
+
+Board masks are compile-time bitboards representing predefined sets of squares.
+
+## 5.1 Fundamental Masks
+
+| Constant | Hexadecimal Value | Description |
+|---|---|---|
+| `EMPTY_BOARD` | `0x0000000000000000` | No squares. |
+| `FULL_BOARD` | `0xFFFFFFFFFFFFFFFF` | All 64 squares. |
+
+## 5.2 Rank Masks
+
+Each rank mask contains exactly eight set bits.
+
+| Constant | Hexadecimal Value |
+|---|---|
+| `RANK_1` | `0x00000000000000FF` |
+| `RANK_2` | `0x000000000000FF00` |
+| `RANK_3` | `0x0000000000FF0000` |
+| `RANK_4` | `0x00000000FF000000` |
+| `RANK_5` | `0x000000FF00000000` |
+| `RANK_6` | `0x0000FF0000000000` |
+| `RANK_7` | `0x00FF000000000000` |
+| `RANK_8` | `0xFF00000000000000` |
+
+## 5.3 File Masks
+
+Each file mask contains exactly eight set bits.
+
+| Constant | Hexadecimal Value |
+|---|---|
+| `FILE_A` | `0x0101010101010101` |
+| `FILE_B` | `0x0202020202020202` |
+| `FILE_C` | `0x0404040404040404` |
+| `FILE_D` | `0x0808080808080808` |
+| `FILE_E` | `0x1010101010101010` |
+| `FILE_F` | `0x2020202020202020` |
+| `FILE_G` | `0x4040404040404040` |
+| `FILE_H` | `0x8080808080808080` |
+
+## 5.4 Regional Masks
+
+| Constant | Set Bits | Description |
+|---|---:|---|
+| `CORNERS` | 4 | A1, H1, A8, and H8. |
+| `CENTER` | 4 | D4, E4, D5, and E5. |
+| `EXTENDED_CENTER` | 16 | Squares within the C3-F6 region. |
+| `BOARD_EDGES` | 28 | All perimeter squares. |
+| `LIGHT_SQUARES` | 32 | All light-colored squares. |
+| `DARK_SQUARES` | 32 | All dark-colored squares. |
+| `QUEENSIDE` | 32 | Files A through D. |
+| `KINGSIDE` | 32 | Files E through H. |
+| `WHITE_HALF` | 32 | Ranks 1 through 4. |
+| `BLACK_HALF` | 32 | Ranks 5 through 8. |
+
+Light squares satisfy:
+
+    (rank + file) % 2 == 1
+
+Dark squares satisfy:
+
+    (rank + file) % 2 == 0
+
+Both expressions use zero-based coordinates.
+
+---
+
+# 6. Mask Generation
+
+Source: `include/engine/constants.hpp`
+
+| Function | Return Type | Description |
+|---|---|---|
+| `rankMask(int rank)` | `Bitboard` | Generates a mask containing all squares on the specified zero-based rank. |
+| `fileMask(int file)` | `Bitboard` | Generates a mask containing all squares on the specified zero-based file. |
+
+Both functions:
+
+- Accept indices from 0 through 7.
+- Return `EMPTY_BOARD` for invalid indices.
+- Support compile-time evaluation.
+- Generate masks through bitwise shifting.
+- Run without loops.
+
+### Examples
+
+    rankMask(0) // RANK_1
+    rankMask(7) // RANK_8
+    fileMask(0) // FILE_A
+    fileMask(7) // FILE_H
+    rankMask(8) // EMPTY_BOARD
+
+---
+
+# 7. Bitboard Manipulation
+
+Source: `include/engine/core/bitboard.hpp`
+
+## 7.1 Utility Functions
+
+| Function | Return Type | Description |
+|---|---|---|
+| `squareMask(Square square)` | `Bitboard` | Generates a mask containing exactly one set bit at the specified square. |
+| `getBit(Bitboard board, Square square)` | `bool` | Checks whether the bit corresponding to a square is set. |
+| `setBit(Bitboard& board, Square square)` | `void` | Sets the specified bit to 1. |
+| `clearBit(Bitboard& board, Square square)` | `void` | Clears the specified bit to 0. |
+| `toggleBit(Bitboard& board, Square square)` | `void` | Inverts the specified bit. |
+
+All square arguments must represent valid chessboard squares.
+
+Functions accepting a bitboard reference modify the original bitboard.
+
+## 7.2 Bitwise Implementation
+
+| Operation | Expression |
+|---|---|
+| Generate square mask | `Bitboard{1} << square` |
+| Check bit | `board & squareMask(square)` |
+| Set bit | `board \|= squareMask(square)` |
+| Clear bit | `board &= ~squareMask(square)` |
+| Toggle bit | `board ^= squareMask(square)` |
+
+These operations require no loops.
+
+## 7.3 Mathematical Properties
+
+Setting and clearing bits are idempotent operations.
+
+Repeatedly setting an already-set bit or clearing an already-cleared bit
+does not change the resulting bitboard.
+
+Toggling the same bit twice restores the original bitboard.
+
+## 7.4 Set Operations
+
+Bitboards can also be manipulated directly as mathematical sets.
+
+| Set Operation | Bitwise Expression |
+|---|---|
+| Union | `a \| b` |
+| Intersection | `a & b` |
+| Difference | `a & ~b` |
+| Symmetric difference | `a ^ b` |
+| Complement | `~a` |
+| Subset check | `(a & b) == a` |
+
+---
+
+# 8. Population Counting
+
+Source: `include/engine/core/bitboard.hpp`
+
+Population count determines the number of set bits within a bitboard.
+
+| Function | Return Type | Description |
+|---|---|---|
+| `countBitsNaive(Bitboard board)` | `int` | Examines each of the 64 bits individually. |
+| `countBitsKernighan(Bitboard board)` | `int` | Repeatedly removes the lowest set bit until the board is empty. |
+| `countBits(Bitboard board)` | `int` | Uses the C++20 `std::popcount()` function. |
+
+All functions return a value from 0 through 64 and support compile-time
+evaluation.
+
+## 8.1 Naive Algorithm
+
+Examines the least significant bit and shifts the board right by one
+position for each iteration.
+
+Iteration count: 64.
+
+Generalized complexity: O(n), where n is the bit width.
+
+## 8.2 Brian Kernighan's Algorithm
+
+Uses the identity:
+
+    board & (board - 1)
+
+This expression removes the lowest set bit from a nonzero integer.
+
+Iteration count: Number of set bits.
+
+Generalized complexity: O(k), where k is the population count.
+
+## 8.3 Standard Library Implementation
+
+Uses `std::popcount()` from the C++20 `<bit>` header.
+
+This is the primary population count implementation used by the engine.
+
+Depending on the compiler, target architecture, and optimization settings,
+it may compile to a dedicated hardware population count instruction.
+
+The other implementations are retained for educational and benchmarking
+purposes.
+
+---
+
+# 9. Bitboard Visualization
+
+Declaration: `include/engine/core/bitboard.hpp`
+
+Implementation: `src/core/bitboard.cpp`
+
+| Function | Return Type | Description |
+|---|---|---|
+| `printBitboard(Bitboard board)` | `void` | Prints a human-readable representation of a bitboard to standard output. |
+
+The output includes:
+
+- An 8-by-8 board representation.
+- Rank and file labels.
+- Set bits represented by `1`.
+- Unset bits represented by `.`.
+- A zero-padded 16-digit hexadecimal value.
+- The total population count.
+
+### Example
+
+    printBitboard(RANK_2);
+
+Output:
+
+    8  . . . . . . . .
+    7  . . . . . . . .
+    6  . . . . . . . .
+    5  . . . . . . . .
+    4  . . . . . . . .
+    3  . . . . . . . .
+    2  1 1 1 1 1 1 1 1
+    1  . . . . . . . .
+
+       a b c d e f g h
+    Hex: 0x000000000000FF00
+    Set bits: 8
+
+This function is intended primarily for development and debugging.
+
+It performs runtime I/O and is not a `constexpr` function.
+
+---
+
+# 10. Directional Shifting
+
+Source: `include/engine/core/bitboard.hpp`
+
+Directional shift functions translate an entire bitboard by one square in
+a specified direction.
+
+They prevent horizontal and diagonal edge wrapping. Bits that move beyond
+the board boundary are discarded.
+
+## 10.1 Individual Directional Functions
+
+| Function | Return Type | Direction |
+|---|---|---|
+| `shiftNorth(Bitboard board)` | `Bitboard` | North |
+| `shiftSouth(Bitboard board)` | `Bitboard` | South |
+| `shiftEast(Bitboard board)` | `Bitboard` | East |
+| `shiftWest(Bitboard board)` | `Bitboard` | West |
+| `shiftNorthEast(Bitboard board)` | `Bitboard` | Northeast |
+| `shiftNorthWest(Bitboard board)` | `Bitboard` | Northwest |
+| `shiftSouthEast(Bitboard board)` | `Bitboard` | Southeast |
+| `shiftSouthWest(Bitboard board)` | `Bitboard` | Southwest |
+
+## 10.2 Bitwise Operations
+
+| Direction | Source Mask | Shift |
+|---|---|---|
+| North | None | Left 8 |
+| South | None | Right 8 |
+| East | `~FILE_H` | Left 1 |
+| West | `~FILE_A` | Right 1 |
+| Northeast | `~FILE_H` | Left 9 |
+| Northwest | `~FILE_A` | Left 7 |
+| Southeast | `~FILE_H` | Right 7 |
+| Southwest | `~FILE_A` | Right 9 |
+
+Rank masking is unnecessary because unsigned 64-bit shift operations
+automatically discard bits that exceed the integer's boundaries.
+
+File masking is necessary to prevent bits from wrapping between adjacent
+ranks.
+
+## 10.3 Generic Directional Shift
+
+    constexpr Bitboard shift(Bitboard board,
+                             Direction direction) noexcept;
+
+Accepts a direction as a function argument and dispatches to the
+corresponding directional shifting function.
+
+Invalid direction values return `EMPTY_BOARD`.
+
+Example:
+
+    shift(CENTER, NE);
+
+## 10.4 Templated Directional Shift
+
+    template<Direction D>
+    constexpr Bitboard shift(Bitboard board) noexcept;
+
+Accepts the direction as a non-type template parameter.
+
+The direction is known at compile time, allowing the compiler to
+potentially eliminate runtime direction selection.
+
+Invalid template directions are rejected through `static_assert`.
+
+Examples:
+
+    shift<N>(RANK_2);
+    shift<SE>(CENTER);
+    shift<W>(FILE_H);
+
+## 10.5 Directional Shift Properties
+
+All directional shift functions:
+
+- Accept their bitboards by value.
+- Return the resulting bitboard.
+- Do not modify the original bitboard.
+- Support compile-time evaluation.
+- Require no per-square iteration.
+- Preserve or decrease the population count.
+- Distribute over union, intersection, and symmetric difference.
+
+Directional shifts are geometric operations. They do not account for
+piece movement rules, occupancy, blockers, or king safety.
+
+---
+
+# 11. Directional Fill Operations
+
+Source: `include/engine/core/bitboard.hpp`
+
+| Function | Return Type | Description |
+|---|---|---|
+| `northFill(Bitboard board)` | `Bitboard` | Fills every square north of each set bit, including the original squares. |
+| `southFill(Bitboard board)` | `Bitboard` | Fills every square south of each set bit, including the original squares. |
+
+## 11.1 Exponential Propagation
+
+Fill operations use parallel doubling rather than repeated single-rank
+iteration.
+
+The bitboard is progressively combined with shifted copies of itself.
+
+| Stage | Shift Distance | Maximum Coverage from One Bit |
+|---|---:|---:|
+| Initial | 0 bits | 1 rank |
+| First | 8 bits | 2 ranks |
+| Second | 16 bits | 4 ranks |
+| Third | 32 bits | 8 ranks |
+
+Each function performs three shifts and three bitwise OR operations.
+
+## 11.2 Properties
+
+- Original set bits are preserved.
+- Population count never decreases.
+- Filling an empty board returns an empty board.
+- Filling an already-filled board does not change it.
+- Fill operations distribute over bitboard union.
+- Applying both north and south fills covers every file containing
+  at least one original set bit.
+
+Fill operations do not account for blockers or piece movement rules.
+
+## 11.3 Examples
+
+    northFill(squareMask(A1)) // FILE_A
+    southFill(squareMask(H8)) // FILE_H
+    northFill(RANK_1)        // FULL_BOARD
+    southFill(RANK_8)        // FULL_BOARD
+
+---
+
+
+# 12. Bit Scanning and Iteration
+
+Source: `include/engine/core/bitboard.hpp`
+
+Bit scanning utilities identify, isolate, and remove set bits without
+iterating through every square on the chessboard.
+
+## 12.1 Bit Isolation and Removal
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isolateLSB(Bitboard board)` | `Bitboard` | Returns a mask containing only the least significant set bit. |
+| `clearLSB(Bitboard board)` | `Bitboard` | Returns the bitboard with its least significant set bit removed. |
+
+Both functions return `EMPTY_BOARD` when given an empty bitboard and
+do not modify the original bitboard.
+
+### Implementation Details
+
+- Least significant bit isolation uses the two's complement identity:
+  `board & -board`.
+- Least significant bit removal uses Kernighan's identity:
+  `board & (board - 1)`.
+- Both operations require no loops.
+
+## 12.2 Bit Scanning
+
+| Function | Return Type | Description |
+|---|---|---|
+| `lsb(Bitboard board)` | `Square` | Returns the square corresponding to the least significant set bit. |
+| `msb(Bitboard board)` | `Square` | Returns the square corresponding to the most significant set bit. |
+
+Both functions return `NO_SQUARE` when given an empty bitboard.
+
+### Implementation Details
+
+- `lsb()` uses `std::countr_zero()` to determine the lowest set bit index.
+- `msb()` uses `std::countl_zero()` to determine the highest set bit index.
+- Neither function modifies the original bitboard.
+- Both functions require no loops.
+
+### Examples
+
+    lsb(FULL_BOARD)  // A1
+    msb(FULL_BOARD)  // H8
+    lsb(CENTER)      // D4
+    msb(CENTER)      // E5
+    lsb(EMPTY_BOARD) // NO_SQUARE
+    msb(EMPTY_BOARD) // NO_SQUARE
+
+## 12.3 Bit Extraction
+
+| Function | Return Type | Description |
+|---|---|---|
+| `popLSB(Bitboard& board)` | `Square` | Returns and removes the least significant set bit. |
+| `popMSB(Bitboard& board)` | `Square` | Returns and removes the most significant set bit. |
+
+Both functions:
+
+- Modify the original bitboard through a reference.
+- Remove exactly one set bit from a nonempty bitboard.
+- Return `NO_SQUARE` when given an empty bitboard.
+- Leave empty bitboards unchanged.
+- Require no loops.
+
+### Efficient Iteration
+
+Bit extraction allows iteration through occupied squares rather than
+checking every square on the board.
+
+    Bitboard remaining = board;
+
+    while (remaining != EMPTY_BOARD) {
+        Square square = popLSB(remaining);
+
+        // Process occupied square
+    }
+
+`popLSB()` extracts squares in ascending index order.
+
+`popMSB()` extracts squares in descending index order.
+
+A local copy should be used when the original bitboard must be preserved.
+
+### Computational Complexity
+
+For a generalized bitboard containing n bits and k set bits:
+
+| Iteration Method | Complexity |
+|---|---|
+| Full-board scanning | O(n) |
+| Set-bit extraction | O(k) |
+
+For a fixed 64-bit chessboard, both approaches have a constant upper bound,
+but set-bit extraction requires fewer iterations for sparse bitboards.
+
+## 12.4 Bitboard Predicates
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isEmpty(Bitboard board)` | `bool` | Returns true if the bitboard contains no set bits. |
+| `hasSingleBit(Bitboard board)` | `bool` | Returns true if the bitboard contains exactly one set bit. |
+| `hasMultipleBits(Bitboard board)` | `bool` | Returns true if the bitboard contains at least two set bits. |
+
+### Behavior
+
+| Population Count | isEmpty | hasSingleBit | hasMultipleBits |
+|---:|---|---|---|
+| 0 | true | false | false |
+| 1 | false | true | false |
+| 2 or more | false | false | true |
+
+### Implementation Details
+
+- `isEmpty()` compares the bitboard against zero.
+- `hasSingleBit()` uses `std::has_single_bit()`.
+- `hasMultipleBits()` checks whether any bits remain after removing
+  the least significant set bit.
+
+These functions avoid unnecessary full population counts.
+
+## 12.5 Mathematical Properties
+
+For any bitboard:
+
+- The union of its isolated LSB and cleared-LSB bitboard equals the
+  original bitboard.
+- Its isolated LSB and cleared-LSB bitboard do not overlap.
+- Bit isolation and removal never introduce new set bits.
+
+For any nonempty bitboard:
+
+- Isolating the LSB produces exactly one set bit.
+- Clearing the LSB decreases the population count by exactly one.
+- Repeated extraction terminates after exactly k iterations, where k
+  is the original population count.
+
+## 12.6 Implementation Characteristics
+
+All functions in this section:
+
+- Support compile-time evaluation through `constexpr`.
+- Are declared `noexcept`.
+- Use fixed-width unsigned bitboard arithmetic.
+- Require no internal loops.
+
+Depending on the compiler, target architecture, and optimization settings,
+these operations may translate into dedicated CPU instructions such as
+BSF, BSR, TZCNT, LZCNT, BLSI, and BLSR.
+
+
+# Implementation Conventions
+
+## Coordinate System
+
+- Square indices range from 0 through 63.
+- A1 corresponds to the least significant bit.
+- H8 corresponds to the most significant bit.
+- Rank and file indices are zero-based.
+- Displayed chess ranks are one-based.
+
+## Input Validation
+
+Functions that explicitly support invalid inputs return appropriate
+sentinel values.
+
+Internal operations requiring valid squares, colors, or pieces use
+assertions to detect programming errors during development.
+
+Assertions may be disabled in Release builds. Callers must therefore
+respect the documented function preconditions.
+
+## Compile-Time Evaluation
+
+Small utility functions are implemented using `constexpr` where appropriate.
+
+This permits:
+
+- Compile-time mask generation.
+- Compile-time correctness testing.
+- Constant-expression evaluation.
+- Header-based utility implementations.
+
+Compile-time evaluation is required when these functions are used in
+constant-expression contexts, but ordinary runtime calls are also supported.
+
+## Memory and Integer Types
+
+- Bitboards use unsigned 64-bit integers.
+- Core enumerations use fixed-width 8-bit underlying types.
+- Directions use a signed underlying type to support negative offsets.
+- Bitwise shifts use appropriately sized unsigned operands.
+- Mutable bitboard utilities accept references.
+- Non-mutating bitboard utilities generally accept values.
+
+## Testing
+
+The implemented utility modules are validated through compile-time assertions,
+exhaustive tests over small input domains, and independent reference
+implementations.
+
+| Test File | Responsibility |
+|---|---|
+| `tests/test_types.cpp` | Type encodings, coordinate conversion, and piece utilities. |
+| `tests/test_constants.cpp` | Board masks, mask generation, constants, and direction offsets. |
+| `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, fill operations, bit scanning, isolation, extraction, reconstruction, and predicate validation |
+
+Runtime visualization is used to verify bitboard display output.
+
+Independent coordinate-based reference implementations are used to validate
+optimized directional shifts and fill operations.
+
+---
+
