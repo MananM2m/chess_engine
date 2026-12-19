@@ -54,6 +54,27 @@ namespace chess {
         return std::popcount(board);
     }
 
+    constexpr int countBitsSWAR(Bitboard board) noexcept {
+        board -= ((board >> 1) & 0x5555555555555555ULL);
+
+        board = (board & 0x3333333333333333ULL)
+            + ((board >> 2) & 0x3333333333333333ULL);
+
+        board = (board & 0x0F0F0F0F0F0F0F0FULL)
+            + ((board >> 4) & 0x0F0F0F0F0F0F0F0FULL);
+
+        board = (board & 0x00FF00FF00FF00FFULL)
+            + ((board >> 8) & 0x00FF00FF00FF00FFULL);
+        
+        board = (board & 0x0000FFFF0000FFFFULL)
+            + ((board >> 16) & 0x0000FFFF0000FFFFULL);
+
+        board = (board & 0xFFFFFFFFULL)
+            + ((board >> 32) & 0xFFFFFFFFULL);
+
+        return static_cast<int>(board);
+    }
+
     constexpr Bitboard shiftNorth(Bitboard board) noexcept{
         return board << N;
     }
@@ -148,6 +169,11 @@ namespace chess {
     constexpr Square msb(Bitboard board) noexcept{
         if(board == 0){return NO_SQUARE;}
         return Square(BOARD_SIZE-1-std::countl_zero(board));
+    
+    }
+
+    constexpr bool isEmpty(Bitboard board) noexcept{
+        return board == 0;
     }
 
     constexpr Square popLSB(Bitboard& board) noexcept{
@@ -164,9 +190,7 @@ namespace chess {
         return r;
     }
 
-    constexpr bool isEmpty(Bitboard board) noexcept{
-        return board == 0;
-    }
+    
 
     constexpr bool hasSingleBit(Bitboard board) noexcept{
         return std::has_single_bit(board);

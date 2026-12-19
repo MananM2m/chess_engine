@@ -1517,3 +1517,81 @@ static_assert(checkLSBProperties(),
 
 static_assert(checkRandomBitScanning(),
               "Random bit scanning failed");
+static_assert(countBitsSWAR(EMPTY_BOARD) == 0);
+static_assert(countBitsSWAR(FULL_BOARD) == 64);
+
+static_assert(countBitsSWAR(RANK_1) == 8);
+static_assert(countBitsSWAR(RANK_8) == 8);
+static_assert(countBitsSWAR(FILE_A) == 8);
+static_assert(countBitsSWAR(FILE_H) == 8);
+
+static_assert(countBitsSWAR(CENTER) == 4);
+static_assert(countBitsSWAR(CORNERS) == 4);
+static_assert(countBitsSWAR(EXTENDED_CENTER) == 16);
+static_assert(countBitsSWAR(BOARD_EDGES) == 28);
+
+static_assert(countBitsSWAR(LIGHT_SQUARES) == 32);
+static_assert(countBitsSWAR(DARK_SQUARES) == 32);
+
+constexpr bool checkSWARPopulationCounts() {
+    Bitboard board = EMPTY_BOARD;
+
+    for (int i = 0; i <= BOARD_SIZE; ++i) {
+        if (countBitsSWAR(board) != i)
+            return false;
+
+        if (countBitsSWAR(~board) != BOARD_SIZE - i)
+            return false;
+
+        if (i < BOARD_SIZE)
+            board |= Bitboard{1} << i;
+    }
+
+    return true;
+}
+
+constexpr bool checkSWARSingleBits() {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        Bitboard board = Bitboard{1} << i;
+
+        if (countBitsSWAR(board) != 1)
+            return false;
+
+        if (countBitsSWAR(~board) != 63)
+            return false;
+    }
+
+    return true;
+}
+
+constexpr bool checkSWARRandomBoards() {
+    Bitboard board = 0x123456789ABCDEF0ULL;
+
+    for (int i = 0; i < 1024; ++i) {
+        board ^= board << 13;
+        board ^= board >> 7;
+        board ^= board << 17;
+
+        int result = countBitsSWAR(board);
+
+        if (result != countBitsNaive(board))
+            return false;
+
+        if (result != countBitsKernighan(board))
+            return false;
+
+        if (result != std::popcount(board))
+            return false;
+    }
+
+    return true;
+}
+
+static_assert(checkSWARPopulationCounts(),
+              "SWAR population count failed");
+
+static_assert(checkSWARSingleBits(),
+              "SWAR single-bit count failed");
+
+static_assert(checkSWARRandomBoards(),
+              "SWAR pseudorandom population count failed");
