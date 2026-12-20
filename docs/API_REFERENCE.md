@@ -25,6 +25,7 @@ Everything is under namespace "chess"
 - Directional Fill Operations
 - Bit Scanning and Iteration
 - Board Representation and Operations
+- Position Representation
 - Implementation Conventions
 
 ---
@@ -150,6 +151,44 @@ Represents directional offsets between adjacent chessboard squares.
 Direction offsets alone do not guarantee valid movement. Board boundaries
 must be considered when applying them to square indices or bitboards.
 
+## 2.6 CastlingRights
+
+Source: `include/engine/types.hpp`
+
+Underlying type: `std::uint8_t`
+
+Represents historical castling eligibility using a four-bit bitmask.
+Each individual castling right occupies one independent bit.
+
+| Enumerator | Decimal | Binary |
+|---|---:|---|
+| `NO_CASTLING` | 0 | `0000` |
+| `WHITE_KINGSIDE_CASTLING` | 1 | `0001` |
+| `WHITE_QUEENSIDE_CASTLING` | 2 | `0010` |
+| `BLACK_KINGSIDE_CASTLING` | 4 | `0100` |
+| `BLACK_QUEENSIDE_CASTLING` | 8 | `1000` |
+| `WHITE_CASTLING` | 3 | `0011` |
+| `BLACK_CASTLING` | 12 | `1100` |
+| `ALL_CASTLING` | 15 | `1111` |
+
+The four independent flags permit 16 possible combinations
+of castling rights.
+
+Individual rights can be combined, queried, added, and removed
+using bitwise operations.
+
+| Operation | Expression |
+|---|---|
+| Combine rights | `a \| b` |
+| Add rights | `a \| mask` |
+| Remove rights | `a & ~mask` |
+| Check all requested rights | `(a & mask) == mask` |
+| Check any requested rights | `(a & mask) != 0` |
+
+Castling rights represent historical eligibility rather than
+immediate move legality. Additional conditions such as occupancy,
+check, and attacked squares must be evaluated during move generation.
+
 ---
 
 # 3. Core Type Utilities
@@ -216,6 +255,35 @@ Requires a valid color.
     makePiece(BLACK, QUEEN)  // B_QUEEN
     colorOf(B_ROOK)          // BLACK
     typeOf(W_BISHOP)         // BISHOP
+
+## 3.4 Game-State Utilities
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isValidCastlingRights(CastlingRights rights)` | `bool` | Determines whether the supplied mask contains only supported castling flags. |
+| `isValidEnPassantSquare(Square square)` | `bool` | Determines whether a square is a structurally valid en passant target or `NO_SQUARE`. |
+
+### Castling Rights Validation
+
+Only the lowest four bits of the castling rights mask may be set.
+
+Valid values range from 0 through 15, inclusive.
+All other representable values are rejected.
+
+### En Passant Square Validation
+
+Valid en passant targets consist of:
+
+- Squares A3 through H3.
+- Squares A6 through H6.
+- `NO_SQUARE`, representing the absence of a target.
+
+The validation function does not evaluate pawn placement,
+side to move, capture availability, or king safety.
+
+Both validation functions support all representable input values
+of their respective fixed-width enumeration types and return
+false for invalid values.
 
 ---
 
@@ -1085,8 +1153,25 @@ associated game state.
 A Position owns a Board through composition. External callers
 receive read-only access to the internal board.
 
-The default state consists of an empty board, White to move,
-a halfmove clock of zero, and a fullmove number of one.
+A Position stores six components of chess game state:
+
+| Component | Type | Default Value |
+|---|---|---|
+| Piece placement | `Board` | Empty board |
+| Side to move | `Color` | `WHITE` |
+| Halfmove clock | `int` | `0` |
+| Fullmove number | `int` | `1` |
+| Castling rights | `CastlingRights` | `NO_CASTLING` |
+| En passant target | `Square` | `NO_SQUARE` |
+
+The default position is structurally consistent but does not
+represent the standard chess starting position.
+
+Position owns its internal Board through composition and provides
+read-only access to external callers.
+
+All six components are stored by value. Copying a Position creates
+an independent copy of its complete stored game state.
 
 ## 14.2 Accessors
 
@@ -1097,6 +1182,10 @@ a halfmove clock of zero, and a fullmove number of one.
 | `opponent() const` | `Color` | Returns the inactive color. |
 | `halfmoveClock() const` | `int` | Returns the halfmove clock. |
 | `fullmoveNumber() const` | `int` | Returns the current fullmove number. |
+| `castlingRights() const` | `CastlingRights` | Returns the complete castling rights bitmask. |
+| `hasCastlingRights(CastlingRights rights) const` | `bool` | Determines whether all requested castling rights are present. |
+| `enPassantSquare() const` | `Square` | Returns the stored en passant target or `NO_SQUARE`. |
+| `hasEnPassantSquare() const` | `bool` | Determines whether an en passant target is stored. |
 
 ## 14.3 State Mutation
 
@@ -1107,6 +1196,11 @@ a halfmove clock of zero, and a fullmove number of one.
 | `setHalfmoveClock(int value)` | `void` | Sets a nonnegative halfmove clock. |
 | `setFullmoveNumber(int value)` | `void` | Sets a positive fullmove number. |
 | `clear()` | `void` | Restores the default position state. |
+| `setCastlingRights(CastlingRights rights)` | `void` | Replaces the complete castling rights bitmask. |
+| `addCastlingRights(CastlingRights rights)` | `void` | Adds the specified rights while preserving existing rights. |
+| `removeCastlingRights(CastlingRights rights)` | `void` | Removes the specified rights while preserving unrelated rights. |
+| `setEnPassantSquare(Square square)` | `void` | Stores a structurally valid en passant target or `NO_SQUARE`. |
+| `clearEnPassantSquare()` | `void` | Removes the stored en passant target. |
 
 These functions support position construction rather than legal
 move execution. Individual setters do not automatically update
@@ -1116,13 +1210,115 @@ other position state.
 
 | Function | Return Type | Description |
 |---|---|---|
-| `isConsistent() const` | `bool` | Checks board consistency, color validity, and clock bounds. |
+| `isConsistent() const` | `bool` | Determines whether all stored position components satisfy their structural invariants. |
+
+A structurally consistent Position satisfies the following conditions:
+
+- Its internal Board contains no overlapping pieces.
+- The side to move is either WHITE or BLACK.
+- The halfmove clock is nonnegative.
+- The fullmove number is positive.
+- The castling rights mask contains only supported flags.
+- The en passant target is a valid rank-three or rank-six square,
+  or NO_SQUARE.
 
 Structural consistency does not imply that a position is legal
 under the rules of chess.
 
-Castling rights, en passant state, move execution, and full
-position validation will be introduced later
+Relationships between individual position components are not
+currently enforced. Full position validation and move legality
+will be implemented separately.
+
+## 14.5 Castling Rights Management
+
+Castling rights are stored independently of piece placement because
+historical castling eligibility cannot be reconstructed from the
+current board alone.
+
+The castling rights API supports:
+
+- Complete mask assignment.
+- Queries for individual or combined rights.
+- Addition of selected rights.
+- Removal of selected rights.
+- Resetting through Position::clear().
+
+The hasCastlingRights() function requires all requested bits
+to be present in the stored bitmask.
+
+Querying NO_CASTLING returns true because no rights are required.
+
+All functions accepting castling rights require a valid mask.
+
+During legal gameplay, castling rights can be permanently lost
+through king movement, rook movement, or capture of an eligible rook.
+
+Automatic updates will be implemented as part of move execution.
+
+The addition and assignment functions currently support position
+construction rather than legal gameplay transitions.
+
+## 14.6 En Passant State
+
+The en passant target is represented using the existing Square
+enumeration.
+
+The stored target represents the square passed over by a pawn
+during a double pawn push, rather than its destination square.
+
+| Previous Move | En Passant Target |
+|---|---|
+| e2e4 | E3 |
+| d7d5 | D6 |
+| a2a4 | A3 |
+| h7h5 | H6 |
+| Non-double-pawn move | NO_SQUARE |
+
+A target may be stored even when no opposing pawn is available
+to execute an en passant capture.
+
+The target is temporary and must expire after the opponent's
+next move. Automatic target creation and expiration will be
+implemented during move execution.
+
+The current API manages stored state only and does not determine
+whether an en passant capture is legal.
+
+## 14.7 State Independence
+
+Position construction functions modify only their designated state.
+
+Changing the Board, active color, clocks, castling rights, or
+en passant target does not implicitly modify unrelated components.
+
+Position::clear() is the exception and restores all six components
+to their default values.
+
+This separation simplifies position construction, future FEN parsing,
+and independent validation of individual state components.
+
+## 14.8 Testing
+
+Position state is tested through compile-time assertions and
+exhaustive validation of small input domains.
+
+Test coverage includes:
+
+- All 256 representable castling rights values.
+- All 16 valid castling rights combinations.
+- All 256 combinations of stored and requested rights.
+- All 256 combinations of initial and added rights.
+- All 256 combinations of initial and removed rights.
+- All 256 representable en passant square values.
+- All 16 valid en passant target locations.
+- Default initialization.
+- State replacement and clearing.
+- Position copying and independence.
+- Full position reset.
+- Preservation of unrelated position state.
+
+Invalid assertion-protected setter arguments are not directly
+executed by the compile-time test suite.
 
 ---
 
@@ -1183,6 +1379,7 @@ implementations.
 | `tests/test_constants.cpp` | Board masks, mask generation, constants, and direction offsets. |
 | `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, fill operations, bit scanning, isolation, extraction, reconstruction, and predicate validation |
 | `tests/test_board.cpp` | Board representation, piece accessors, occupancy, mutation, consistency, copying, exhaustive movement testing, and randomized differential testing. |
+| `tests/test_position.cpp` | Position initialization, game-state access and mutation, castling rights, en passant state, copying, resetting, and state independence. |
 
 Runtime visualization is used to verify bitboard display output.
 

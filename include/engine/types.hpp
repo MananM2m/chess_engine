@@ -40,6 +40,20 @@ namespace chess {
         NO_PIECE
     };
 
+    enum CastlingRights:std::uint8_t{
+        NO_CASTLING=0,
+
+        WHITE_KINGSIDE_CASTLING=1<<0,
+        WHITE_QUEENSIDE_CASTLING=1<<1,
+        BLACK_KINGSIDE_CASTLING=1<<2,
+        BLACK_QUEENSIDE_CASTLING=1<<3,
+
+        WHITE_CASTLING=WHITE_KINGSIDE_CASTLING | WHITE_QUEENSIDE_CASTLING,
+        BLACK_CASTLING=BLACK_KINGSIDE_CASTLING | BLACK_QUEENSIDE_CASTLING,
+
+        ALL_CASTLING = WHITE_CASTLING | BLACK_CASTLING
+    };
+
     inline constexpr std::string_view REPRESENTATIONS =
     "PNBRQKpnbrqk.";
 
@@ -99,5 +113,15 @@ namespace chess {
         }
 
         return static_cast<Piece>(index);
+    }
+
+    constexpr bool isValidCastlingRights(CastlingRights rights) noexcept{
+        return (rights >> 4 == 0);
+    }
+
+    constexpr bool isValidEnPassantSquare(Square square) noexcept{
+        if(square == NO_SQUARE){return true;}
+        if(!isValidSquare(square)){return false;}
+        return (rankOf(square) == 2) || rankOf(square) == 5;
     }
 }

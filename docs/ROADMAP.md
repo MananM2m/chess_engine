@@ -25,10 +25,21 @@ and position management.
 | Structural consistency checking | Complete |
 | Exhaustive board testing | Complete |
 | Build and CI maintenance | In progress |
-| Board visualization | Next |
-| Position representation | Planned |
-| Game-state management | Planned |
+| Board visualization | Complete |
+| Position representation | Complete |
+| Side-to-move management | Complete |
+| Halfmove and fullmove clocks | Complete |
+| Castling rights representation and manipulation | Complete |
+| En passant state representation and manipulation | Complete |
+| Structural position consistency checking | Complete |
+| Starting position initialization | Next |
 | FEN parsing and serialization | Planned |
+| Full position legality validation | Planned |
+| Automatic game-state transitions | Planned |
+| Move representation | Planned |
+| Attack generation | Planned |
+| Pseudo-legal move generation | Planned |
+| Legal move generation | Planned |
 
 ## Current Engineering Decisions
 
@@ -41,7 +52,13 @@ and position management.
 - Combine compile-time tests with exhaustive and randomized runtime tests.
 - Maintain portable default builds and optional native optimization.
 - Prioritize correctness and maintainability before micro-optimization.
-
+- Separate physical piece placement from historical game state.
+- Encode castling rights as a four-bit mask within an eight-bit enumeration.
+- Represent en passant targets using the existing Square enumeration.
+- Retain double-pawn-push targets independently of immediate capture availability.
+- Distinguish structural consistency from full chess position legality.
+- Keep position construction independent of legal move execution.
+- Validate small game-state domains exhaustively at compile time.
 
 
 | Phase | Milestone | Verification |

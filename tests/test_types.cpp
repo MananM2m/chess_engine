@@ -178,3 +178,59 @@ static_assert(charToPiece('Q') == W_QUEEN);
 static_assert(charToPiece('q') == B_QUEEN);
 
 static_assert(charToPiece('.') == NO_PIECE);
+
+// Castling rights encoding
+
+static_assert(sizeof(CastlingRights) == 1);
+
+static_assert(NO_CASTLING == 0);
+
+static_assert(WHITE_KINGSIDE_CASTLING == 1);
+static_assert(WHITE_QUEENSIDE_CASTLING == 2);
+static_assert(BLACK_KINGSIDE_CASTLING == 4);
+static_assert(BLACK_QUEENSIDE_CASTLING == 8);
+
+static_assert(WHITE_CASTLING == 3);
+static_assert(BLACK_CASTLING == 12);
+static_assert(ALL_CASTLING == 15);
+
+
+// Exhaustive castling rights validation
+
+constexpr bool checkCastlingRights() {
+    for (int i = 0; i < 256; ++i) {
+        const auto rights = static_cast<CastlingRights>(i);
+        const bool expected = i >= 0 && i <= 15;
+
+        if (isValidCastlingRights(rights) != expected)
+            return false;
+    }
+
+    return true;
+}
+
+
+// Exhaustive en passant square validation
+
+constexpr bool checkEnPassantSquares() {
+    for (int i = 0; i < 256; ++i) {
+        const Square square = static_cast<Square>(i);
+
+        const bool expected =
+            (i >= A3 && i <= H3) ||
+            (i >= A6 && i <= H6) ||
+            i == NO_SQUARE;
+
+        if (isValidEnPassantSquare(square) != expected)
+            return false;
+    }
+
+    return true;
+}
+
+
+static_assert(checkCastlingRights(),
+              "Castling rights validation failed");
+
+static_assert(checkEnPassantSquares(),
+              "En passant square validation failed");
