@@ -5,6 +5,9 @@
 #include <cstdlib>
 #include <iostream>
 #include <random>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 
 namespace {
 
@@ -461,4 +464,177 @@ void runBitboardOutputTests() {
     if (result.find("Set bits: 1") == std::string::npos) {
         throw std::runtime_error("Incorrect population count output");
     }
+}
+
+namespace {
+
+using namespace chess;
+
+std::string getBoardOutput(const Board& board) {
+    std::ostringstream out;
+
+    printBoard(board, out);
+
+    return out.str();
+}
+
+void checkBoardOutput(
+    const Board& board,
+    const std::string& expected,
+    const char* testName
+) {
+    const std::string actual = getBoardOutput(board);
+
+    if (actual != expected) {
+        std::cerr << testName << " failed\n"
+                  << "Expected:\n" << expected
+                  << "Actual:\n" << actual;
+
+        throw std::runtime_error(testName);
+    }
+}
+
+void testEmptyBoardOutput() {
+    Board board{};
+
+    const std::string expected =
+        "8  . . . . . . . .\n"
+        "7  . . . . . . . .\n"
+        "6  . . . . . . . .\n"
+        "5  . . . . . . . .\n"
+        "4  . . . . . . . .\n"
+        "3  . . . . . . . .\n"
+        "2  . . . . . . . .\n"
+        "1  . . . . . . . .\n"
+        "   a b c d e f g h\n";
+
+    checkBoardOutput(board, expected, "Empty board output");
+}
+
+void testStartingBoardOutput() {
+    Board board{};
+
+    constexpr Piece whiteBackRank[] = {
+        W_ROOK, W_KNIGHT, W_BISHOP, W_QUEEN,
+        W_KING, W_BISHOP, W_KNIGHT, W_ROOK
+    };
+
+    constexpr Piece blackBackRank[] = {
+        B_ROOK, B_KNIGHT, B_BISHOP, B_QUEEN,
+        B_KING, B_BISHOP, B_KNIGHT, B_ROOK
+    };
+
+    for (int file = 0; file < NUM_FILES; ++file) {
+        board.putPiece(
+            whiteBackRank[file], makeSquare(0, file)
+        );
+
+        board.putPiece(W_PAWN, makeSquare(1, file));
+        board.putPiece(B_PAWN, makeSquare(6, file));
+
+        board.putPiece(
+            blackBackRank[file], makeSquare(7, file)
+        );
+    }
+
+    const std::string expected =
+        "8  r n b q k b n r\n"
+        "7  p p p p p p p p\n"
+        "6  . . . . . . . .\n"
+        "5  . . . . . . . .\n"
+        "4  . . . . . . . .\n"
+        "3  . . . . . . . .\n"
+        "2  P P P P P P P P\n"
+        "1  R N B Q K B N R\n"
+        "   a b c d e f g h\n";
+
+    checkBoardOutput(board, expected, "Starting board output");
+}
+
+void testCornerBoardOutput() {
+    Board board{};
+
+    board.putPiece(W_ROOK, A1);
+    board.putPiece(W_QUEEN, H1);
+    board.putPiece(B_BISHOP, A8);
+    board.putPiece(B_KNIGHT, H8);
+
+    const std::string expected =
+        "8  b . . . . . . n\n"
+        "7  . . . . . . . .\n"
+        "6  . . . . . . . .\n"
+        "5  . . . . . . . .\n"
+        "4  . . . . . . . .\n"
+        "3  . . . . . . . .\n"
+        "2  . . . . . . . .\n"
+        "1  R . . . . . . Q\n"
+        "   a b c d e f g h\n";
+
+    checkBoardOutput(board, expected, "Corner board output");
+}
+
+void testBoardOutputAfterMutation() {
+    Board board{};
+
+    board.putPiece(W_PAWN, E2);
+    board.putPiece(B_KNIGHT, D5);
+    board.putPiece(W_KING, E1);
+    board.putPiece(B_KING, E8);
+
+    board.movePiece(E2, E4);
+    board.removePiece(D5);
+    board.movePiece(E4, D5);
+
+    const std::string expected =
+        "8  . . . . k . . .\n"
+        "7  . . . . . . . .\n"
+        "6  . . . . . . . .\n"
+        "5  . . . P . . . .\n"
+        "4  . . . . . . . .\n"
+        "3  . . . . . . . .\n"
+        "2  . . . . . . . .\n"
+        "1  . . . . K . . .\n"
+        "   a b c d e f g h\n";
+
+    checkBoardOutput(
+        board, expected, "Board output after mutation"
+    );
+}
+
+void testVisualizationDoesNotModifyBoard() {
+    Board board{};
+
+    board.putPiece(W_ROOK, A1);
+    board.putPiece(B_KING, E8);
+    board.putPiece(W_PAWN, D4);
+
+    Board before = board;
+
+    getBoardOutput(board);
+
+    for (int i = 0; i < NUM_PIECES; ++i) {
+        Piece piece = static_cast<Piece>(i);
+
+        if (board.pieces(piece) != before.pieces(piece))
+            throw std::runtime_error(
+                "Visualization modified board"
+            );
+    }
+
+    if (!board.isConsistent())
+        throw std::runtime_error(
+            "Visualization corrupted board"
+        );
+}
+
+} // namespace
+
+void runBoardVisualizationTests() {
+    testEmptyBoardOutput();
+    testStartingBoardOutput();
+    testCornerBoardOutput();
+    testBoardOutputAfterMutation();
+    testVisualizationDoesNotModifyBoard();
+
+    std::cout << "Board visualization tests passed.\n";
 }

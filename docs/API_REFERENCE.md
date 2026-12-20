@@ -201,6 +201,8 @@ Requires a valid color.
 | `makePiece(Color color, PieceType type)` | `Piece` | Constructs a colored piece from its color and type. |
 | `colorOf(Piece piece)` | `Color` | Extracts the color of a valid piece. |
 | `typeOf(Piece piece)` | `PieceType` | Extracts the category of a valid piece. |
+| `pieceToChar(Piece piece)` | `char` | Converts a piece identifier into its ASCII character representation. Returns `.` for `NO_PIECE`. |
+| `charToPiece(char character)` | `Piece` | Converts an ASCII piece character into a piece identifier. Returns `NO_PIECE` for unrecognized characters. |
 
 ### Input Contracts
 
@@ -1048,6 +1050,79 @@ the standard assertion mechanism.
 The invalid-overlap branch of `isConsistent()` is not directly exercised
 through the public API, because valid board mutation operations prevent
 overlapping pieces.
+
+## 13.10 Board Visualization
+
+Declaration: `include/engine/core/board.hpp`
+
+Implementation: `src/core/board.cpp`
+
+| Function | Return Type | Description |
+|---|---|---|
+| `printBoard(const Board& board, std::ostream& out)` | `void` | Writes a human-readable ASCII representation of the complete board to a supplied output stream. |
+
+The board is displayed from rank 8 to rank 1 and from file A to file H.
+
+White pieces are represented by uppercase characters, black pieces
+by lowercase characters, and empty squares by periods.
+
+Visualization does not modify the board and is independent of
+position state and move legality.
+
+Output can be directed to terminals, files, or string streams.
+
+---
+
+# 14. Position Representation
+
+Source: `include/engine/core/position.hpp`
+
+## 14.1 Position Class
+
+The Position class represents a chessboard together with its
+associated game state.
+
+A Position owns a Board through composition. External callers
+receive read-only access to the internal board.
+
+The default state consists of an empty board, White to move,
+a halfmove clock of zero, and a fullmove number of one.
+
+## 14.2 Accessors
+
+| Function | Return Type | Description |
+|---|---|---|
+| `board() const` | `const Board&` | Returns read-only access to the internal board. |
+| `sideToMove() const` | `Color` | Returns the active color. |
+| `opponent() const` | `Color` | Returns the inactive color. |
+| `halfmoveClock() const` | `int` | Returns the halfmove clock. |
+| `fullmoveNumber() const` | `int` | Returns the current fullmove number. |
+
+## 14.3 State Mutation
+
+| Function | Return Type | Description |
+|---|---|---|
+| `setBoard(const Board& board)` | `void` | Copies a structurally consistent board into the position. |
+| `setSideToMove(Color color)` | `void` | Sets the active color. |
+| `setHalfmoveClock(int value)` | `void` | Sets a nonnegative halfmove clock. |
+| `setFullmoveNumber(int value)` | `void` | Sets a positive fullmove number. |
+| `clear()` | `void` | Restores the default position state. |
+
+These functions support position construction rather than legal
+move execution. Individual setters do not automatically update
+other position state.
+
+## 14.4 Structural Validation
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isConsistent() const` | `bool` | Checks board consistency, color validity, and clock bounds. |
+
+Structural consistency does not imply that a position is legal
+under the rules of chess.
+
+Castling rights, en passant state, move execution, and full
+position validation will be introduced later
 
 ---
 

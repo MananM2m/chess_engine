@@ -8,6 +8,7 @@ add_executable(chess_tests
     test_search.cpp
     test_evaluation.cpp
     test_perft.cpp
+    test_position.cpp
 )
 target_link_libraries(chess_tests PRIVATE chess_core)
 chess_enable_warnings(chess_tests)

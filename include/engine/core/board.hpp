@@ -9,6 +9,7 @@ namespace chess {
     class Board{
 
         private:
+        
         std::array<Bitboard, NUM_PIECES> piece_bitboards{};
 
         public:
@@ -121,4 +122,6 @@ namespace chess {
             return true;
         }
     };
+
+    void printBoard(const Board& board, std::ostream& out);
 }

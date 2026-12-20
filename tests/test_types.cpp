@@ -121,3 +121,60 @@ static_assert(sizeof(Color) == 1);
 static_assert(NO_SQUARE == 64);
 static_assert(NO_PIECE == 12);
 static_assert(NO_PIECE_TYPE == 6);
+
+constexpr bool checkPieceCharacterConversions() {
+    constexpr char expected[] = "PNBRQKpnbrqk.";
+
+    for (int i = 0; i <= NO_PIECE; ++i) {
+        Piece piece = static_cast<Piece>(i);
+
+        if (pieceToChar(piece) != expected[i])
+            return false;
+
+        if (charToPiece(expected[i]) != piece)
+            return false;
+
+        if (charToPiece(pieceToChar(piece)) != piece)
+            return false;
+    }
+
+    return true;
+}
+
+constexpr bool checkInvalidPieceCharacters() {
+    constexpr char invalid[] = {
+        'X', 'x', 'A', 'a', 'Z', 'z',
+        '0', '1', '8', '9',
+        ' ', '\n', '\t', '\0',
+        '@', '-', '/', '+'
+    };
+
+    for (char character : invalid) {
+        if (charToPiece(character) != NO_PIECE)
+            return false;
+    }
+
+    return true;
+}
+
+static_assert(checkPieceCharacterConversions(),
+              "Piece-character conversion failed");
+
+static_assert(checkInvalidPieceCharacters(),
+              "Invalid character handling failed");
+
+static_assert(pieceToChar(W_PAWN) == 'P');
+static_assert(pieceToChar(B_PAWN) == 'p');
+
+static_assert(pieceToChar(W_KNIGHT) == 'N');
+static_assert(pieceToChar(B_KNIGHT) == 'n');
+
+static_assert(pieceToChar(W_KING) == 'K');
+static_assert(pieceToChar(B_KING) == 'k');
+
+static_assert(pieceToChar(NO_PIECE) == '.');
+
+static_assert(charToPiece('Q') == W_QUEEN);
+static_assert(charToPiece('q') == B_QUEEN);
+
+static_assert(charToPiece('.') == NO_PIECE);
