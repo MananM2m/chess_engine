@@ -24,6 +24,7 @@ Everything is under namespace "chess"
 - Directional Shifting
 - Directional Fill Operations
 - Bit Scanning and Iteration
+- Board Representation and Operations
 - Implementation Conventions
 
 ---
@@ -412,6 +413,7 @@ Population count determines the number of set bits within a bitboard.
 | `countBitsNaive(Bitboard board)` | `int` | Examines each of the 64 bits individually. |
 | `countBitsKernighan(Bitboard board)` | `int` | Repeatedly removes the lowest set bit until the board is empty. |
 | `countBits(Bitboard board)` | `int` | Uses the C++20 `std::popcount()` function. |
+| `countBitsSWAR(Bitboard board)` | `int` | Counts set bits using parallel aggregation of bit groups within a 64-bit integer. |
 
 All functions return a value from 0 through 64 and support compile-time
 evaluation.
@@ -449,6 +451,41 @@ it may compile to a dedicated hardware population count instruction.
 The other implementations are retained for educational and benchmarking
 purposes.
 
+## 8.4 SWAR Implementation
+
+SWAR (SIMD Within A Register) performs population counting by progressively
+combining partial counts across increasingly large groups of bits.
+
+The algorithm aggregates counts in six stages:
+
+| Stage | Group Width | Maximum Partial Count |
+|---|---:|---:|
+| 1 | 2 bits | 2 |
+| 2 | 4 bits | 4 |
+| 3 | 8 bits | 8 |
+| 4 | 16 bits | 16 |
+| 5 | 32 bits | 32 |
+| 6 | 64 bits | 64 |
+
+The first stage uses subtraction and masking to calculate the number
+of set bits within each two-bit group. Subsequent stages use masks,
+shifts, and additions to aggregate these partial counts.
+
+Generalized complexity: O(log n), where n is the bit width.
+
+For the engine's fixed 64-bit representation, the algorithm performs
+six aggregation stages independent of bit density.
+
+The algorithm is retained for educational purposes, correctness
+comparison, performance benchmarking, and potential future hardware
+acceleration research.
+
+The production population-count interface remains `countBits()`,
+which uses `std::popcount()`.
+
+See [Population Count Optimization Study](optimization_studies/pop_count_algo.md)
+for experimental results and assembly-level analysis.
+
 ---
 
 # 9. Bitboard Visualization
@@ -459,20 +496,17 @@ Implementation: `src/core/bitboard.cpp`
 
 | Function | Return Type | Description |
 |---|---|---|
-| `printBitboard(Bitboard board)` | `void` | Prints a human-readable representation of a bitboard to standard output. |
+| `printBitboard(Bitboard board, std::ostream& out)` | `void` | Writes a human-readable bitboard representation to a caller-supplied output stream. |
 
-The output includes:
-
-- An 8-by-8 board representation.
-- Rank and file labels.
-- Set bits represented by `1`.
-- Unset bits represented by `.`.
-- A zero-padded 16-digit hexadecimal value.
-- The total population count.
+The output stream interface is intended to support terminal output,
+file output, and string streams for testing.
 
 ### Example
 
-    printBitboard(RANK_2);
+    printBitboard(RANK_2, std::cout);
+
+The function preserves the stream's formatting flags and fill character
+during normal execution.
 
 Output:
 
@@ -783,6 +817,240 @@ Depending on the compiler, target architecture, and optimization settings,
 these operations may translate into dedicated CPU instructions such as
 BSF, BSR, TZCNT, LZCNT, BLSI, and BLSR.
 
+---
+
+
+# 13. Board Representation and Operations
+
+Source: `include/engine/core/board.hpp`
+
+## 13.1 Board Class
+
+The `Board` class represents the physical arrangement of chess pieces
+independently of game state and move legality.
+
+The class uses a pure bitboard representation consisting of twelve
+independent bitboards, one for every combination of piece type and color.
+
+Internal storage:
+
+```cpp
+std::array<Bitboard, NUM_PIECES> piece_bitboards{};
+```
+
+The piece-bitboard array is private to prevent uncontrolled external
+modification and preserve structural invariants.
+
+### Representation Characteristics
+
+| Property | Value |
+|---|---|
+| Number of colors | 2 |
+| Number of piece types | 6 |
+| Number of piece bitboards | 12 |
+| Width of each bitboard | 64 bits |
+| Explicit piece storage | 96 bytes |
+| Dynamic allocation | None |
+| Default state | Empty board |
+| Cached occupancy | Not implemented |
+| Mailbox representation | Not implemented |
+
+All occupancy bitboards are calculated on demand.
+
+The storage index corresponds directly to the `Piece` enumeration.
+Piece identifiers can be constructed from a color and piece type using
+`makePiece()`.
+
+## 13.2 Piece Accessors
+
+| Function | Return Type | Description |
+|---|---|---|
+| `pieces(Piece piece) const` | `Bitboard` | Returns all squares containing the specified piece. |
+| `pieces(Color color, PieceType type) const` | `Bitboard` | Returns all pieces matching the specified color and type. |
+| `pieces(PieceType type) const` | `Bitboard` | Returns all pieces of the specified type, regardless of color. |
+
+All piece accessors return bitboards by value.
+
+A mutable reference to internal piece storage is never exposed.
+
+## 13.3 Occupancy Accessors
+
+| Function | Return Type | Description |
+|---|---|---|
+| `occupancy(Color color) const` | `Bitboard` | Returns all squares occupied by pieces of the specified color. |
+| `occupancy() const` | `Bitboard` | Returns all occupied squares. |
+| `enemyOccupancy(Color color) const` | `Bitboard` | Returns all squares occupied by the opposite color. |
+| `emptySquares() const` | `Bitboard` | Returns all unoccupied squares. |
+
+Occupancy bitboards are calculated by combining the corresponding
+piece bitboards using bitwise OR.
+
+The following relationships hold for every structurally consistent board:
+
+    occupancy() = occupancy(WHITE) | occupancy(BLACK)
+
+    occupancy(WHITE) & occupancy(BLACK) = EMPTY_BOARD
+
+    emptySquares() = ~occupancy()
+
+    occupancy() | emptySquares() = FULL_BOARD
+
+## 13.4 Square Queries
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isOccupied(Square square) const` | `bool` | Determines whether a square contains any piece. |
+| `isOccupied(Square square, Color color) const` | `bool` | Determines whether a square contains a piece of the specified color. |
+| `isEmpty(Square square) const` | `bool` | Determines whether a square is unoccupied. |
+| `pieceAt(Square square) const` | `Piece` | Returns the piece occupying a square, or `NO_PIECE` if empty. |
+
+Square queries require a valid square identifier.
+
+The current `pieceAt()` implementation searches the twelve piece
+bitboards for the specified square.
+
+## 13.5 Piece Counting and King Lookup
+
+| Function | Return Type | Description |
+|---|---|---|
+| `pieceCount(Piece piece) const` | `int` | Counts occurrences of a specific piece. |
+| `pieceCount(Color color) const` | `int` | Counts all pieces belonging to a specified color. |
+| `pieceCount(PieceType type) const` | `int` | Counts all pieces of the specified type. |
+| `pieceCount(Color color, PieceType type) const` | `int` | Counts pieces matching both the specified color and type. |
+| `pieceCount() const` | `int` | Counts all pieces on the board. |
+| `kingSquare(Color color) const` | `Square` | Returns the lowest-indexed king square for the specified color, or `NO_SQUARE` if absent. |
+
+Piece counts use the engine's primary `countBits()` implementation.
+
+King lookup uses least-significant-bit scanning on the corresponding
+king bitboard.
+
+The Board class does not enforce the presence or uniqueness of kings.
+
+## 13.6 Board Mutation
+
+| Function | Return Type | Description |
+|---|---|---|
+| `clear()` | `void` | Removes every piece from the board. |
+| `putPiece(Piece piece, Square square)` | `void` | Places a piece on an empty square. |
+| `removePiece(Square square)` | `Piece` | Removes and returns the piece occupying a square. Returns `NO_PIECE` if the square is empty. |
+| `movePiece(Square from, Square to)` | `void` | Transfers a piece from an occupied square to an empty destination square. |
+
+### Preconditions
+
+| Function | Requirements |
+|---|---|
+| `clear()` | None. |
+| `putPiece()` | Valid piece identifier, valid square, and empty destination. |
+| `removePiece()` | Valid square. Removing from an empty square is permitted. |
+| `movePiece()` | Valid and distinct squares, occupied source, and empty destination. |
+
+Preconditions are enforced through debug assertions.
+
+Release builds may disable assertions. Callers are responsible for
+satisfying all mutation preconditions.
+
+### Function Composition
+
+The movement operation is implemented using existing mutation functions:
+
+```cpp
+putPiece(removePiece(from), to);
+```
+
+This approach favors readability, maintainability, and reuse of
+centralized mutation logic.
+
+Captures are performed separately by removing the destination piece
+before moving the attacking piece.
+
+The Board class does not validate legal chess movement or implement
+promotion, castling, or en passant directly.
+
+## 13.7 Structural Consistency
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isConsistent() const` | `bool` | Determines whether all piece bitboards are mutually disjoint. |
+
+The fundamental Board invariant states that no two distinct piece
+bitboards may contain the same square.
+
+The consistency algorithm maintains an accumulated occupancy bitboard
+and checks each subsequent piece bitboard for intersection before
+adding it to the accumulator.
+
+Generalized complexity: O(n), where n is the number of piece bitboards.
+
+The algorithm terminates immediately when an overlap is detected.
+
+### Structural Consistency versus Position Validity
+
+An empty board, a board containing multiple kings, or a board containing
+an otherwise impossible arrangement of pieces may still be structurally
+consistent.
+
+Chess-specific validation belongs to the future Position and move
+generation modules.
+
+## 13.8 Implementation Characteristics
+
+All current Board member functions are declared `constexpr` and
+`noexcept`.
+
+Read-only member functions are additionally declared `const`.
+
+The Board class supports ordinary value semantics, including:
+
+- Default construction.
+- Copy construction.
+- Copy assignment.
+- Independent modification of copied boards.
+
+The Board representation is independent of:
+
+- Side to move.
+- Castling rights.
+- En passant state.
+- Halfmove clock.
+- Fullmove number.
+- Move history.
+- Position hashing.
+- Search and evaluation state.
+
+These responsibilities belong to higher-level engine components.
+
+## 13.9 Testing
+
+Source: `tests/test_board.cpp`
+
+The Board implementation is validated using compile-time assertions,
+exhaustive runtime tests, and differential testing against an
+independent mailbox representation.
+
+| Test Category | Coverage |
+|---|---|
+| Piece placement | 768 piece-square combinations |
+| Piece removal | All piece-square combinations and empty-square removal |
+| Piece movement | 48,384 distinct piece-source-destination combinations |
+| Reverse movement | Restoration of the original arrangement |
+| Randomized mutation | 10,000 deterministic test steps |
+| Board copying | Copy construction and copy assignment |
+| Occupancy | Color, type, total, and empty-square queries |
+| Structural consistency | Verification after valid mutations |
+| Boundary cases | Empty board, full board, and missing kings |
+
+Randomized tests use a fixed seed of 42 for reproducibility.
+
+Runtime test checks remain enabled in Release builds independently of
+the standard assertion mechanism.
+
+The invalid-overlap branch of `isConsistent()` is not directly exercised
+through the public API, because valid board mutation operations prevent
+overlapping pieces.
+
+---
+
 
 # Implementation Conventions
 
@@ -839,6 +1107,7 @@ implementations.
 | `tests/test_types.cpp` | Type encodings, coordinate conversion, and piece utilities. |
 | `tests/test_constants.cpp` | Board masks, mask generation, constants, and direction offsets. |
 | `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, fill operations, bit scanning, isolation, extraction, reconstruction, and predicate validation |
+| `tests/test_board.cpp` | Board representation, piece accessors, occupancy, mutation, consistency, copying, exhaustive movement testing, and randomized differential testing. |
 
 Runtime visualization is used to verify bitboard display output.
 

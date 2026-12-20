@@ -1,6 +1,48 @@
 # Development roadmap
 
-Phase 1 is complete locally. Phases 2 through 16 are planned.
+The project has completed its foundational types, bitboard operations,
+population-count research, and physical board representation.
+
+Development is currently focused on completing board visualization
+and position management.
+
+## Foundation and Board Implementation Progress
+
+| Milestone | Status |
+|---|---|
+| Repository initialization and build structure | Complete |
+| Fundamental types and enumerations | Complete |
+| Board constants and masks | Complete |
+| Bitboard manipulation | Complete |
+| Directional shifts and fills | Complete |
+| Bit scanning and iteration | Complete |
+| Population-count algorithms | Complete |
+| Population-count benchmarking | Complete |
+| Compiler and assembly analysis | Complete |
+| Board representation | Complete |
+| Board queries and accessors | Complete |
+| Board mutation | Complete |
+| Structural consistency checking | Complete |
+| Exhaustive board testing | Complete |
+| Build and CI maintenance | In progress |
+| Board visualization | Next |
+| Position representation | Planned |
+| Game-state management | Planned |
+| FEN parsing and serialization | Planned |
+
+## Current Engineering Decisions
+
+- Use a pure bitboard representation for physical piece placement.
+- Calculate occupancy on demand until profiling justifies caching.
+- Use `std::popcount` for production population counting.
+- Retain alternative algorithms for testing, education, and research.
+- Keep Board mutation independent of chess-move legality.
+- Use compile-time evaluation wherever practical.
+- Combine compile-time tests with exhaustive and randomized runtime tests.
+- Maintain portable default builds and optional native optimization.
+- Prioritize correctness and maintainability before micro-optimization.
+
+
 
 | Phase | Milestone | Verification |
 | ---: | --- | --- |

@@ -12,7 +12,7 @@ namespace chess {
         for(int r = NUM_RANKS; r > 0; r--){
             out << std::dec << r << " ";
             for(int f = 0; f < NUM_FILES; f++){
-                getBit(board, makeSquare(r-1,f)) ? std::cout << " 1": std::cout << " .";
+                out << (getBit(board, makeSquare(r-1,f)) ? " 1" : " .");
             }
             out << "\n";
         }

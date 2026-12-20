@@ -424,6 +424,8 @@ void testDeterministicMutationSequences() {
               << ", capture=" << applied[3] << ", clear=" << applied[4] << '\n';
 }
 
+
+
 } // namespace
 
 void runBoardTests() {
@@ -434,4 +436,29 @@ void runBoardTests() {
     testDeterministicMutationSequences();
 
     std::cout << "All board tests passed.\n";
+}
+
+#include <sstream>
+#include <stdexcept>
+
+void runBitboardOutputTests() {
+    std::ostringstream out;
+
+    chess::printBitboard(chess::squareMask(chess::A1), out);
+
+    const std::string result = out.str();
+
+    if (result.find("1  1 . . . . . . .\n") == std::string::npos) {
+        throw std::runtime_error(
+            "Bitboard visualization failed to print squares to output stream"
+        );
+    }
+
+    if (result.find("Hex: 0x0000000000000001") == std::string::npos) {
+        throw std::runtime_error("Incorrect hexadecimal output");
+    }
+
+    if (result.find("Set bits: 1") == std::string::npos) {
+        throw std::runtime_error("Incorrect population count output");
+    }
 }

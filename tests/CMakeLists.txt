@@ -1,7 +1,9 @@
 add_executable(chess_tests
     test_main.cpp
-    test_board.cpp
+    test_types.cpp
+    test_constants.cpp
     test_bitboard.cpp
+    test_board.cpp
     test_movegen.cpp
     test_search.cpp
     test_evaluation.cpp

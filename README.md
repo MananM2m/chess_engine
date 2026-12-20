@@ -3,9 +3,43 @@
 A C++ project for a portable chess engine that will run as a native UCI program
 and eventually power an interactive browser interface.
 
-**Version 0.1.0** establishes the build and module structure. The executable prints
-`Chess Engine 0.1.0` and exits. Chess rules, search, evaluation, UCI and the web
-interface are planned. There are no performance or playing-strength results yet.
+**Version 0.1.0 — In Development**
+
+The project currently implements a C++20 bitboard foundation and
+physical chessboard representation. The engine is under active
+development and is not yet capable of playing complete chess games.
+
+## Development Status
+
+### Implemented
+
+- Fixed-width piece, color, square, and direction representations.
+- Compile-time board masks and coordinate utilities.
+- Bitboard manipulation, directional shifting, and directional fills.
+- Bit scanning and efficient set-bit iteration.
+- Four population-count implementations.
+- Population-count performance benchmarking and assembly analysis.
+- Twelve-bitboard board representation.
+- Piece placement, removal, movement, and occupancy queries.
+- Structural board consistency validation.
+- Compile-time, exhaustive, and randomized differential tests.
+
+### In Progress
+
+- Chessboard visualization.
+- Position representation and game-state management.
+- FEN parsing and serialization.
+
+### Planned
+
+- Piece attack generation.
+- Pseudo-legal and legal move generation.
+- Reversible move execution.
+- Perft validation.
+- Position evaluation.
+- Alpha-beta search and search optimizations.
+- UCI protocol support.
+- Browser integration and experimental hardware acceleration.
 
 ## Objectives and design
 
@@ -13,7 +47,8 @@ interface are planned. There are no performance or playing-strength results yet.
 - Keep chess logic independent of terminal input and browser APIs.
 - Measure changes with reproducible benchmarks and matches.
 
-The planned core uses 64-bit bitboards. Negamax with alpha-beta pruning will call
+The implemented core uses 64-bit bitboards, with position management
+and legal move generation built on top of this representation. Negamax with alpha-beta pruning will call
 a handcrafted evaluator, with a custom NNUE evaluator planned later. A UCI adapter
 will serve native clients. A TypeScript interface will use a WebAssembly build of
 the same core.
@@ -22,42 +57,30 @@ See the [API reference](docs/API_REFERENCE.md) for a documentation of the entire
 
 See the [architecture](docs/ARCHITECTURE.md) and [roadmap](docs/ROADMAP.md).
 
-## Build and test
+## Performance Research
 
-Use CMake 3.21 or newer, a C++20 compiler (MSVC, GCC or Clang) and a compatible
-build tool. CMake selects the default generator. No third-party C++ libraries
-are required. Run these commands from the repository root.
+The project includes a dedicated benchmark executable for evaluating
+low-level operations under controlled input distributions.
 
-```sh
-cmake --preset debug
-cmake --build --preset debug --parallel
-ctest --preset debug
+An initial population-count study compares:
 
-cmake --preset release
-cmake --build --preset release --parallel
-ctest --preset release
-```
+- Naive bit iteration.
+- Brian Kernighan's algorithm.
+- SWAR (SIMD Within A Register).
+- C++20 `std::popcount`.
 
-CTest runs a header and integer-width smoke check and verifies the startup banner.
-GitHub Actions is configured to run both presets on Windows, Linux and macOS.
+The study investigates bit density, compiler optimization,
+processor-specific instructions, SIMD vectorization, and the
+distinction between instruction latency and aggregate throughput.
 
-## Run and benchmark
+Experiments have been performed using an AMD Ryzen 5 7600X3D
+with baseline, native scalar, and native vectorized compilation
+configurations.
 
-For a single-configuration generator such as Ninja, run the Release executables
-from the repository root.
+Detailed experimental methodology, results, assembly analysis,
+and implementation decisions are available in:
 
-```sh
-./build/release/chess_engine
-./build/release/benchmarks/chess_benchmarks
-```
-
-On Windows append `.exe`. With a multi-configuration generator such as Visual
-Studio, add the configuration directory immediately before the executable name.
-
-```powershell
-.\build\release\Release\chess_engine.exe
-.\build\release\benchmarks\Release\chess_benchmarks.exe
-```
+[Population Count Optimization Study](docs/optimization_studies/pop_count_algo.md)
 
 ## Repository layout
 

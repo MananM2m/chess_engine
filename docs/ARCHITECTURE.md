@@ -1,12 +1,109 @@
 # Architecture
 
-## Current build
+## Current Build
 
-CMake builds the static library `chess_core` and links it into `chess_engine`,
-`chess_tests` and `chess_benchmarks`. The library contains empty translation
-units paired with public headers under `include/engine/`. Each pair shares the
-`chess` namespace. The global entry points belong to their respective executables.
-The following design describes future work.
+CMake builds the static library `chess_core` and links it into three
+independent executables:
+
+| Target | Responsibility |
+|---|---|
+| `chess_engine` | Native engine entry point |
+| `chess_tests` | Compile-time and runtime correctness testing |
+| `chess_benchmarks` | Isolated performance measurements |
+
+```mermaid
+flowchart TD
+    Core[chess_core] --> Engine[chess_engine]
+    Core --> Tests[chess_tests]
+    Core --> Benchmarks[chess_benchmarks]
+```
+
+The core library remains independent of the application entry point,
+test runner, and benchmark runner.
+
+Implemented components currently include fundamental types, board
+constants, bitboard operations, bit scanning, population counting,
+and physical board representation.
+
+Other modules remain under development.
+
+## Implemented Core Architecture
+
+### Fundamental Representation
+
+The engine represents chessboard squares using an unsigned 8-bit
+enumeration and maps them to a 64-bit bitboard using little-endian
+rank-file indexing.
+
+The bitboard utility layer provides the primitive operations required
+by higher-level board, attack generation, and move generation modules.
+
+### Board Representation
+
+The Board class maintains twelve private piece bitboards.
+
+```mermaid
+flowchart TD
+    Board[Board] --> Storage[12 Piece Bitboards]
+    Storage --> White[6 White Piece Bitboards]
+    Storage --> Black[6 Black Piece Bitboards]
+    White --> Occupancy[Computed Occupancy]
+    Black --> Occupancy
+    Occupancy --> Empty[Empty Squares]
+```
+
+Occupancy is currently computed on demand rather than maintained as
+redundant cached state.
+
+This design minimizes synchronization requirements and simplifies
+correctness verification during initial development.
+
+A mailbox representation and cached occupancy may be introduced later
+if profiling demonstrates a measurable benefit.
+
+### Separation of Board and Position
+
+The Board class is responsible exclusively for physical piece placement.
+
+The planned Position class will extend this representation with the
+game state required for legal move generation and reversible moves.
+
+The separation prevents game-rule logic from being embedded inside
+low-level board mutation operations.
+
+### Validation Strategy
+
+Validation is divided into three layers:
+
+| Layer | Responsibility |
+|---|---|
+| Board | Structural consistency and valid storage operations |
+| Position | Game-state validity and position-specific constraints |
+| Move generation | Legal movement and king-safety requirements |
+
+Board-level mutation methods use assertions to enforce internal
+preconditions during development.
+
+External inputs such as FEN strings will require explicit validation
+before invoking internal mutation operations.
+
+## Performance Engineering Strategy
+
+The engine prioritizes correctness, modularity, and maintainability
+before introducing architecture-specific optimizations.
+
+Population-count algorithms have been evaluated through controlled
+microbenchmarks, compiler configuration comparisons, and assembly
+inspection.
+
+Production population counting uses `std::popcount()`.
+
+Processor-specific compiler optimizations remain optional to preserve
+the portability of default builds.
+
+Future optimization decisions will be based on profiling,
+representative engine workloads, perft performance, and search
+throughput rather than isolated instruction counts alone.
 
 ## Planned responsibilities
 
