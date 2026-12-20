@@ -32,8 +32,9 @@ and position management.
 | Castling rights representation and manipulation | Complete |
 | En passant state representation and manipulation | Complete |
 | Structural position consistency checking | Complete |
-| Starting position initialization | Next |
-| FEN parsing and serialization | Planned |
+| Starting position initialization | Complete |
+| Starting position factory | Complete |
+| FEN parsing and serialization | Next |
 | Full position legality validation | Planned |
 | Automatic game-state transitions | Planned |
 | Move representation | Planned |
