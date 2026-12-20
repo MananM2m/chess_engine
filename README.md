@@ -82,6 +82,19 @@ and implementation decisions are available in:
 
 [Population Count Optimization Study](docs/optimization_studies/pop_count_algo.md)
 
+## Build and Test
+
+The project is currently under active development and is not yet
+capable of playing complete chess games.
+
+Requirements: C++20 and CMake 3.21 or newer.
+
+```sh
+cmake --preset debug
+cmake --build --preset debug
+ctest --preset debug
+```
+
 ## Repository layout
 
 | Path | Purpose |
