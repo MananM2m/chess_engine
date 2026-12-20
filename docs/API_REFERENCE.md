@@ -1320,6 +1320,48 @@ Test coverage includes:
 Invalid assertion-protected setter arguments are not directly
 executed by the compile-time test suite.
 
+## 14.9 Starting Position Initialization
+
+| Function | Return Type | Description |
+|---|---|---|
+| `setStartingPosition()` | `void` | Replaces the current position with the standard chess starting position. |
+| `static startingPosition()` | `Position` | Constructs and returns an independent standard starting position. |
+
+Starting position initialization configures all six components
+of the Position class:
+
+- Standard placement of all 32 pieces.
+- White to move.
+- Halfmove clock of zero.
+- Fullmove number of one.
+- All four castling rights.
+- No en passant target.
+
+The default Position constructor remains unchanged and creates
+an empty, structurally consistent position.
+
+setStartingPosition() replaces all previous position state
+and is idempotent.
+
+startingPosition() is a static factory function that reuses
+setStartingPosition() to avoid duplicating initialization logic.
+
+Both functions support compile-time evaluation.
+
+### Testing
+
+Starting position initialization is validated through:
+
+- Exhaustive verification of all 64 square contents.
+- Independent verification of all 12 piece bitboards.
+- Piece count and occupancy validation.
+- King location validation.
+- Game-state initialization.
+- Resetting previously populated positions.
+- Idempotence.
+- Factory construction and instance independence.
+- Preservation of default construction behavior.
+
 ---
 
 

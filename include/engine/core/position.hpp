@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/board.hpp"
+#include <array>
 
 namespace chess {
     class Position{
@@ -106,5 +107,27 @@ namespace chess {
                 isValidEnPassantSquare(enPassantSquare_)
             );
         }
+
+        constexpr void setStartingPosition() noexcept{
+            clear();
+            setCastlingRights(ALL_CASTLING);
+            constexpr std::array<PieceType, NUM_FILES> backRank = {
+                ROOK, KNIGHT, BISHOP, QUEEN,
+                KING, BISHOP, KNIGHT, ROOK
+            };
+            for(int i = 0; i < NUM_FILES; i++){
+                for(int j = 0; j < NUM_COLORS; j++){
+                    board_.putPiece(makePiece(Color(j),backRank[i]),makeSquare(7*j,i));
+                    board_.putPiece(makePiece(Color(j),PAWN),makeSquare(1+j*5,i));
+                }
+            }
+        }
+
+        static constexpr Position startingPosition() noexcept{
+            Position p{};
+            p.setStartingPosition();
+            return p;
+        }
+
     };
 }

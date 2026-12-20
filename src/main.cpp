@@ -1,14 +1,15 @@
 #include <iostream>
 #include "engine/core/bitboard.hpp"
+#include "engine/core/position.hpp"
 
 using namespace chess;
 
 int main() {
     std::cout << "Chess Engine " << CHESS_VERSION << '\n';
 
-    printBitboard(RANK_2,std::cout);
-    printBitboard(CENTER,std::cout);
-    printBitboard(LIGHT_SQUARES,std::cout);
+    Position position = Position::startingPosition();
+
+    printBoard(position.board(), std::cout);
     return 0;
  }
 

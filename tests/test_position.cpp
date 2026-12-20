@@ -701,3 +701,309 @@ static_assert(testExtendedStateIndependence(),
               "Extended position state independence failed");
 
 } // namespace
+
+namespace {
+
+using namespace chess;
+
+constexpr bool testStartingPositionLayout() {
+    Position position{};
+    position.setStartingPosition();
+
+    // Independent reference representation.
+    constexpr char expected[8][9] = {
+        "RNBQKBNR",
+        "PPPPPPPP",
+        "........",
+        "........",
+        "........",
+        "........",
+        "pppppppp",
+        "rnbqkbnr"
+    };
+
+    for (int rank = 0; rank < NUM_RANKS; ++rank) {
+        for (int file = 0; file < NUM_FILES; ++file) {
+            const Square square = makeSquare(rank, file);
+            const Piece piece = position.board().pieceAt(square);
+
+            if (pieceToChar(piece) != expected[rank][file])
+                return false;
+        }
+    }
+
+    return true;
+}
+
+
+constexpr bool testStartingPositionOccupancy() {
+    Position position{};
+    position.setStartingPosition();
+
+    const Board& board = position.board();
+
+    const Bitboard whiteExpected = RANK_1 | RANK_2;
+    const Bitboard blackExpected = RANK_7 | RANK_8;
+
+    return board.occupancy(WHITE) == whiteExpected &&
+           board.occupancy(BLACK) == blackExpected &&
+           board.occupancy() == (whiteExpected | blackExpected) &&
+           board.emptySquares() ==
+               ~(whiteExpected | blackExpected) &&
+           board.pieceCount() == 32 &&
+           countBits(board.emptySquares()) == 32;
+}
+
+
+constexpr bool testStartingPositionPieceCounts() {
+    Position position{};
+    position.setStartingPosition();
+
+    const Board& board = position.board();
+
+    constexpr int expected[NUM_PIECE_TYPES] = {
+        8, // Pawns
+        2, // Knights
+        2, // Bishops
+        2, // Rooks
+        1, // Queen
+        1  // King
+    };
+
+    for (int color = 0; color < NUM_COLORS; ++color) {
+        const Color c = static_cast<Color>(color);
+
+        if (board.pieceCount(c) != 16)
+            return false;
+
+        for (int type = 0; type < NUM_PIECE_TYPES; ++type) {
+            const PieceType t = static_cast<PieceType>(type);
+
+            if (board.pieceCount(c, t) != expected[type])
+                return false;
+        }
+    }
+
+    for (int type = 0; type < NUM_PIECE_TYPES; ++type) {
+        const PieceType t = static_cast<PieceType>(type);
+
+        if (board.pieceCount(t) != 2 * expected[type])
+            return false;
+    }
+
+    return board.pieceCount() == 32;
+}
+
+
+constexpr bool testStartingPositionBitboards() {
+    Position position{};
+    position.setStartingPosition();
+
+    const Board& board = position.board();
+
+    return
+        board.pieces(W_PAWN) == RANK_2 &&
+        board.pieces(B_PAWN) == RANK_7 &&
+
+        board.pieces(W_KNIGHT) ==
+            (squareMask(B1) | squareMask(G1)) &&
+        board.pieces(B_KNIGHT) ==
+            (squareMask(B8) | squareMask(G8)) &&
+
+        board.pieces(W_BISHOP) ==
+            (squareMask(C1) | squareMask(F1)) &&
+        board.pieces(B_BISHOP) ==
+            (squareMask(C8) | squareMask(F8)) &&
+
+        board.pieces(W_ROOK) ==
+            (squareMask(A1) | squareMask(H1)) &&
+        board.pieces(B_ROOK) ==
+            (squareMask(A8) | squareMask(H8)) &&
+
+        board.pieces(W_QUEEN) == squareMask(D1) &&
+        board.pieces(B_QUEEN) == squareMask(D8) &&
+
+        board.pieces(W_KING) == squareMask(E1) &&
+        board.pieces(B_KING) == squareMask(E8);
+}
+
+
+constexpr bool testStartingKingSquares() {
+    Position position{};
+    position.setStartingPosition();
+
+    return position.board().kingSquare(WHITE) == E1 &&
+           position.board().kingSquare(BLACK) == E8;
+}
+
+
+static_assert(testStartingPositionLayout(),
+              "Starting position piece placement failed");
+
+static_assert(testStartingPositionOccupancy(),
+              "Starting position occupancy failed");
+
+static_assert(testStartingPositionPieceCounts(),
+              "Starting position piece counts failed");
+
+static_assert(testStartingPositionBitboards(),
+              "Starting position bitboards failed");
+
+static_assert(testStartingKingSquares(),
+              "Starting position king locations failed");
+
+} // namespace
+
+namespace {
+
+using namespace chess;
+
+constexpr bool testStartingPositionState() {
+    Position position{};
+    position.setStartingPosition();
+
+    return position.sideToMove() == WHITE &&
+           position.opponent() == BLACK &&
+           position.halfmoveClock() == 0 &&
+           position.fullmoveNumber() == 1 &&
+           position.castlingRights() == ALL_CASTLING &&
+           position.hasCastlingRights(WHITE_CASTLING) &&
+           position.hasCastlingRights(BLACK_CASTLING) &&
+           position.enPassantSquare() == NO_SQUARE &&
+           !position.hasEnPassantSquare() &&
+           position.isConsistent();
+}
+
+
+// Test-only comparison of complete stored position state.
+constexpr bool compareCompletePositionState(
+    const Position& a,
+    const Position& b
+) {
+    for (int i = 0; i < NUM_PIECES; ++i) {
+        const Piece piece = static_cast<Piece>(i);
+
+        if (a.board().pieces(piece) !=
+            b.board().pieces(piece)) {
+            return false;
+        }
+    }
+
+    return a.sideToMove() == b.sideToMove() &&
+           a.halfmoveClock() == b.halfmoveClock() &&
+           a.fullmoveNumber() == b.fullmoveNumber() &&
+           a.castlingRights() == b.castlingRights() &&
+           a.enPassantSquare() == b.enPassantSquare();
+}
+
+
+constexpr bool testStartingPositionReset() {
+    Position position{};
+    Board board{};
+
+    board.putPiece(W_QUEEN, E4);
+    board.putPiece(B_ROOK, A1);
+    board.putPiece(W_KING, H3);
+    board.putPiece(B_KING, C6);
+
+    position.setBoard(board);
+    position.setSideToMove(BLACK);
+    position.setHalfmoveClock(23);
+    position.setFullmoveNumber(42);
+    position.setCastlingRights(NO_CASTLING);
+    position.setEnPassantSquare(E3);
+
+    position.setStartingPosition();
+
+    Position expected{};
+    expected.setStartingPosition();
+
+    return compareCompletePositionState(position, expected) &&
+           position.isConsistent();
+}
+
+
+constexpr bool testStartingPositionIdempotence() {
+    Position position{};
+    position.setStartingPosition();
+
+    const Position expected = position;
+
+    for (int i = 0; i < 5; ++i) {
+        position.setStartingPosition();
+
+        if (!compareCompletePositionState(position, expected))
+            return false;
+
+        if (!position.isConsistent())
+            return false;
+    }
+
+    return true;
+}
+
+
+constexpr bool testStartingPositionFactory() {
+    const Position factoryPosition =
+        Position::startingPosition();
+
+    Position initializedPosition{};
+    initializedPosition.setStartingPosition();
+
+    return compareCompletePositionState(
+               factoryPosition,
+               initializedPosition
+           ) &&
+           factoryPosition.board().pieceCount() == 32 &&
+           factoryPosition.isConsistent();
+}
+
+
+constexpr bool testStartingPositionFactoryIndependence() {
+    Position first = Position::startingPosition();
+    Position second = Position::startingPosition();
+
+    first.clear();
+
+    return first.board().pieceCount() == 0 &&
+           first.castlingRights() == NO_CASTLING &&
+           second.board().pieceCount() == 32 &&
+           second.castlingRights() == ALL_CASTLING &&
+           second.board().kingSquare(WHITE) == E1 &&
+           second.board().kingSquare(BLACK) == E8;
+}
+
+
+constexpr bool testDefaultPositionRemainsEmpty() {
+    const Position position{};
+
+    return position.board().occupancy() == EMPTY_BOARD &&
+           position.board().pieceCount() == 0 &&
+           position.castlingRights() == NO_CASTLING &&
+           position.enPassantSquare() == NO_SQUARE &&
+           position.sideToMove() == WHITE &&
+           position.halfmoveClock() == 0 &&
+           position.fullmoveNumber() == 1 &&
+           position.isConsistent();
+}
+
+
+static_assert(testStartingPositionState(),
+              "Starting position game state failed");
+
+static_assert(testStartingPositionReset(),
+              "Starting position reset failed");
+
+static_assert(testStartingPositionIdempotence(),
+              "Starting position initialization is not idempotent");
+
+static_assert(testStartingPositionFactory(),
+              "Starting position factory failed");
+
+static_assert(testStartingPositionFactoryIndependence(),
+              "Starting position factory independence failed");
+
+static_assert(testDefaultPositionRemainsEmpty(),
+              "Default position should remain empty");
+
+} // namespace
