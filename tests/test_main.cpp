@@ -4,7 +4,12 @@
 #include <cstdint>
 #include <limits>
 
+void runBoardTests();
+
 int main() {
     static_assert(std::numeric_limits<std::uint64_t>::digits == 64);
+
+    runBoardTests();
+
     return 0;
 }
