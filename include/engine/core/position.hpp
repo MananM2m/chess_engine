@@ -23,7 +23,7 @@ namespace chess {
         constexpr int halfmoveClock() const noexcept{
             return halfmoveClock_;
         }
-        constexpr int fullmoveNumber() const{
+        constexpr int fullmoveNumber() const noexcept{
             return fullmoveNumber_;
         }
 

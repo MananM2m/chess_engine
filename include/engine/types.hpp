@@ -1,8 +1,8 @@
 #pragma once
 
-
 #include <cstdint>
 #include <cassert>
+#include <string_view>
 
 namespace chess {
 
@@ -40,7 +40,8 @@ namespace chess {
         NO_PIECE
     };
 
-    std::string REPRESENTATIONS = "PNBRQKpnbrqk.";
+    inline constexpr std::string_view REPRESENTATIONS =
+    "PNBRQKpnbrqk.";
 
     constexpr int rankOf(Square square) noexcept{
         assert(square < NO_SQUARE);
@@ -85,12 +86,18 @@ namespace chess {
         return static_cast<PieceType>(piece % 6);
     }
 
-    constexpr char pieceToChar(Piece piece) noexcept{
-        assert(piece < NUM_PIECES);
-        return static_cast<char>(REPRESENTATIONS[piece]);
+    constexpr char pieceToChar(Piece piece) noexcept {
+        assert(piece <= NO_PIECE);
+        return REPRESENTATIONS[piece];
     }
-    constexpr Piece charToPiece(char character) noexcept{
-        if(REPRESENTATIONS.find(character) == std::string::npos){return NO_PIECE;}
-        return Piece(REPRESENTATIONS.find(character));
+
+    constexpr Piece charToPiece(char character) noexcept {
+        const auto index = REPRESENTATIONS.find(character);
+
+        if (index == std::string_view::npos) {
+            return NO_PIECE;
+        }
+
+        return static_cast<Piece>(index);
     }
 }
