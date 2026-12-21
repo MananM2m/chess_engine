@@ -63,13 +63,46 @@ if profiling demonstrates a measurable benefit.
 
 ### Separation of Board and Position
 
-The Board class is responsible exclusively for physical piece placement.
+The Board class is responsible exclusively for physical piece
+placement and structural board consistency.
 
-The planned Position class will extend this representation with the
-game state required for legal move generation and reversible moves.
+The Position class extends Board through composition and stores
+the additional game state required for chess move generation
+and position management.
 
-The separation prevents game-rule logic from being embedded inside
-low-level board mutation operations.
+```mermaid
+graph TD
+    Position --> Board
+    Position --> SideToMove[Side to Move]
+    Position --> Castling[Castling Rights]
+    Position --> EnPassant[En Passant Target]
+    Position --> Halfmove[Halfmove Clock]
+    Position --> Fullmove[Fullmove Number]
+    Board --> Bitboards[12 Piece Bitboards]
+```
+
+The separation prevents historical game-state restrictions from
+being embedded inside low-level board mutation operations.
+
+Castling rights are represented using a four-bit mask stored
+within an eight-bit enumeration. This permits compact storage
+and efficient bitwise state manipulation.
+
+En passant state is represented as a Square containing either
+a valid target square or NO_SQUARE.
+
+These representations avoid the need to store complete move history
+solely for determining castling eligibility and en passant targets.
+
+Position currently supports independent state construction,
+structural validation, copying, and resetting.
+
+Legal state transitions, automatic castling rights updates,
+en passant target expiration, and reversible move execution
+will be implemented in subsequent development phases.
+
+This architecture also provides the internal representation
+required to support all six fields of FEN notation.
 
 ### Validation Strategy
 
@@ -78,7 +111,7 @@ Validation is divided into three layers:
 | Layer | Responsibility |
 |---|---|
 | Board | Structural consistency and valid storage operations |
-| Position | Game-state validity and position-specific constraints |
+| Position | Structural game-state consistency, valid castling masks, valid en passant targets, and valid clock values. Full position legality will be validated separately. |
 | Move generation | Legal movement and king-safety requirements |
 
 Board-level mutation methods use assertions to enforce internal
@@ -86,6 +119,24 @@ preconditions during development.
 
 External inputs such as FEN strings will require explicit validation
 before invoking internal mutation operations.
+
+### Position Input and Serialization
+
+FEN parsing and serialization provide a textual interface
+to the internal Position representation.
+
+External input is explicitly validated before invoking
+assertion-protected board and position mutation functions.
+
+Parsing follows a transactional construction model:
+a temporary Position is constructed and validated before
+being assigned to the destination object.
+
+Invalid input therefore does not partially modify an
+existing position.
+
+String processing is kept outside performance-critical
+move generation and search operations.
 
 ## Performance Engineering Strategy
 

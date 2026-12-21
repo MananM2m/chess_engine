@@ -1,9 +1,9 @@
 #pragma once
 
-
 #include <cstdint>
 #include <cassert>
-
+#include <string_view>
+#include <string>
 namespace chess {
 
     using Bitboard = std::uint64_t;
@@ -39,6 +39,23 @@ namespace chess {
         B_PAWN, B_KNIGHT, B_BISHOP, B_ROOK, B_QUEEN, B_KING,
         NO_PIECE
     };
+
+    enum CastlingRights:std::uint8_t{
+        NO_CASTLING=0,
+
+        WHITE_KINGSIDE_CASTLING=1<<0,
+        WHITE_QUEENSIDE_CASTLING=1<<1,
+        BLACK_KINGSIDE_CASTLING=1<<2,
+        BLACK_QUEENSIDE_CASTLING=1<<3,
+
+        WHITE_CASTLING=WHITE_KINGSIDE_CASTLING | WHITE_QUEENSIDE_CASTLING,
+        BLACK_CASTLING=BLACK_KINGSIDE_CASTLING | BLACK_QUEENSIDE_CASTLING,
+
+        ALL_CASTLING = WHITE_CASTLING | BLACK_CASTLING
+    };
+
+    inline constexpr std::string_view REPRESENTATIONS =
+    "PNBRQKpnbrqk.";
 
     constexpr int rankOf(Square square) noexcept{
         assert(square < NO_SQUARE);
@@ -83,4 +100,44 @@ namespace chess {
         return static_cast<PieceType>(piece % 6);
     }
 
+    constexpr char pieceToChar(Piece piece) noexcept {
+        assert(piece <= NO_PIECE);
+        return REPRESENTATIONS[piece];
+    }
+
+    constexpr Piece charToPiece(char character) noexcept {
+        const auto index = REPRESENTATIONS.find(character);
+
+        if (index == std::string_view::npos) {
+            return NO_PIECE;
+        }
+
+        return static_cast<Piece>(index);
+    }
+
+    constexpr bool isValidCastlingRights(CastlingRights rights) noexcept{
+        return (rights >> 4 == 0);
+    }
+
+    constexpr bool isValidEnPassantSquare(Square square) noexcept{
+        if(square == NO_SQUARE){return true;}
+        if(!isValidSquare(square)){return false;}
+        return (rankOf(square) == 2) || rankOf(square) == 5;
+    }
+
+    inline std::string squareToString(Square square){
+        assert(isValidSquare(square) || square == NO_SQUARE);
+        if (square == NO_SQUARE){return "-";}
+        std::string ret = "";
+        ret += char('a' + fileOf(square));
+        ret += char('1' + rankOf(square));
+        return ret;
+    }
+    constexpr Square stringToSquare(std::string_view coordinates) noexcept{
+        if(coordinates == "-"){return NO_SQUARE;}
+        if (coordinates.size() != 2) {
+            return NO_SQUARE;
+        }
+        return makeSquare(coordinates[1]-1-'0',char(coordinates[0]-'a'));
+    }
 }
