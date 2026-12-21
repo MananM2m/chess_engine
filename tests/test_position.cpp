@@ -1,5 +1,9 @@
 #include "engine/core/position.hpp"
-
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -1007,3 +1011,445 @@ static_assert(testDefaultPositionRemainsEmpty(),
               "Default position should remain empty");
 
 } // namespace
+
+namespace {
+
+using namespace chess;
+
+constexpr std::string_view STARTING_FEN =
+    "rnbqkbnr/pppppppp/8/8/8/8/"
+    "PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+constexpr std::string_view EMPTY_FEN =
+    "8/8/8/8/8/8/8/8 w - - 0 1";
+
+constexpr std::string_view E4_FEN =
+    "rnbqkbnr/pppppppp/8/8/4P3/8/"
+    "PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+
+constexpr std::string_view EN_PASSANT_FEN =
+    "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2";
+
+
+void checkFEN(bool condition, const char* message) {
+    if (!condition)
+        throw std::runtime_error(message);
+}
+
+
+void testStartingFEN() {
+    Position position = Position::startingPosition();
+
+    checkFEN(
+        position.toFEN() == STARTING_FEN,
+        "Starting position serialization failed"
+    );
+
+    Position parsed{};
+
+    checkFEN(
+        parsed.setFEN(STARTING_FEN),
+        "Starting position parsing failed"
+    );
+
+    checkFEN(
+        compareCompletePositionState(position, parsed),
+        "Starting position parsing produced incorrect state"
+    );
+}
+
+
+void testEmptyFEN() {
+    Position position{};
+
+    checkFEN(
+        position.toFEN() == EMPTY_FEN,
+        "Empty position serialization failed"
+    );
+
+    position.setStartingPosition();
+
+    checkFEN(
+        position.setFEN(EMPTY_FEN),
+        "Empty position parsing failed"
+    );
+
+    checkFEN(
+        position.board().occupancy() == EMPTY_BOARD &&
+        position.castlingRights() == NO_CASTLING &&
+        position.enPassantSquare() == NO_SQUARE &&
+        position.sideToMove() == WHITE &&
+        position.halfmoveClock() == 0 &&
+        position.fullmoveNumber() == 1,
+        "Empty position state incorrect"
+    );
+}
+
+
+void testE4FEN() {
+    Position position{};
+
+    checkFEN(position.setFEN(E4_FEN),
+             "E4 position parsing failed");
+
+    checkFEN(
+        position.board().pieceAt(E4) == W_PAWN &&
+        position.board().pieceAt(E2) == NO_PIECE &&
+        position.board().pieceCount() == 32 &&
+        position.sideToMove() == BLACK &&
+        position.enPassantSquare() == E3 &&
+        position.castlingRights() == ALL_CASTLING &&
+        position.halfmoveClock() == 0 &&
+        position.fullmoveNumber() == 1 &&
+        position.isConsistent(),
+        "E4 position state incorrect"
+    );
+
+    checkFEN(position.toFEN() == E4_FEN,
+             "E4 position serialization failed");
+}
+
+
+void testEnPassantFEN() {
+    Position position{};
+
+    checkFEN(position.setFEN(EN_PASSANT_FEN),
+             "En passant position parsing failed");
+
+    checkFEN(
+        position.board().pieceAt(E5) == W_PAWN &&
+        position.board().pieceAt(D5) == B_PAWN &&
+        position.board().kingSquare(WHITE) == E1 &&
+        position.board().kingSquare(BLACK) == E8 &&
+        position.board().pieceCount() == 4 &&
+        position.enPassantSquare() == D6 &&
+        position.sideToMove() == WHITE &&
+        position.fullmoveNumber() == 2,
+        "En passant position state incorrect"
+    );
+
+    checkFEN(position.toFEN() == EN_PASSANT_FEN,
+             "En passant serialization failed");
+}
+
+} // namespace
+
+namespace {
+
+void testAllFENCastingCombinations() {
+    constexpr std::string_view rightsStrings[] = {
+        "-", "K", "Q", "KQ",
+        "k", "Kk", "Qk", "KQk",
+        "q", "Kq", "Qq", "KQq",
+        "kq", "Kkq", "Qkq", "KQkq"
+    };
+
+    for (int i = 0; i < 16; ++i) {
+        const std::string fen =
+            "r3k2r/8/8/8/8/8/8/R3K2R w " +
+            std::string(rightsStrings[i]) +
+            " - 0 1";
+
+        Position position{};
+
+        checkFEN(position.setFEN(fen),
+                 "Castling FEN parsing failed");
+
+        checkFEN(
+            position.castlingRights() ==
+                static_cast<CastlingRights>(i),
+            "Castling FEN produced incorrect mask"
+        );
+
+        checkFEN(position.toFEN() == fen,
+                 "Castling FEN serialization failed");
+    }
+}
+
+
+void testAllFENEnPassantSquares() {
+    for (int rank = 0; rank < 8; ++rank) {
+        if (rank != 2 && rank != 5)
+            continue;
+
+        for (int file = 0; file < 8; ++file) {
+            const Square square = makeSquare(rank, file);
+            const char side = rank == 2 ? 'b' : 'w';
+
+            std::string coordinates;
+            coordinates += static_cast<char>('a' + file);
+            coordinates += static_cast<char>('1' + rank);
+
+            const std::string fen =
+                std::string("4k3/8/8/8/8/8/8/4K3 ") +
+                side + " - " + coordinates + " 0 1";
+
+            Position position{};
+
+            checkFEN(position.setFEN(fen),
+                     "En passant target parsing failed");
+
+            checkFEN(position.enPassantSquare() == square,
+                     "Incorrect en passant target");
+
+            checkFEN(position.toFEN() == fen,
+                     "En passant target serialization failed");
+        }
+    }
+}
+
+} // namespace
+
+namespace {
+
+void testFENRoundTrips() {
+    constexpr std::string_view positions[] = {
+        STARTING_FEN,
+        EMPTY_FEN,
+        E4_FEN,
+        EN_PASSANT_FEN,
+
+        "8/8/4k3/8/3K4/8/4P3/8 w - - 12 40",
+
+        "r3k2r/8/8/8/8/8/8/R3K2R b Kq - 19 50",
+
+        "4k3/8/2n5/3pP3/8/2N5/8/4K3 "
+        "w - d6 0 25",
+
+        "QQQQQQQQ/QQQQQQQQ/QQQQQQQQ/QQQQQQQQ/"
+        "qqqqqqqq/qqqqqqqq/qqqqqqqq/qqqqqqqq "
+        "b - - 0 1"
+    };
+
+    for (std::string_view fen : positions) {
+        Position original{};
+
+        checkFEN(original.setFEN(fen),
+                 "Reference FEN parsing failed");
+
+        checkFEN(original.isConsistent(),
+                 "Parsed position inconsistent");
+
+        const std::string serialized = original.toFEN();
+
+        checkFEN(serialized == fen,
+                 "FEN round trip failed");
+
+        Position restored{};
+
+        checkFEN(restored.setFEN(serialized),
+                 "Serialized position reparsing failed");
+
+        checkFEN(
+            compareCompletePositionState(original, restored),
+            "FEN round trip changed position state"
+        );
+    }
+}
+
+
+void testSinglePieceFENRoundTrips() {
+    for (int piece = 0; piece < NUM_PIECES; ++piece) {
+        for (int square = 0; square < BOARD_SIZE; ++square) {
+            Board board{};
+
+            board.putPiece(
+                static_cast<Piece>(piece),
+                static_cast<Square>(square)
+            );
+
+            Position original{};
+            original.setBoard(board);
+
+            Position restored{};
+
+            checkFEN(
+                restored.setFEN(original.toFEN()),
+                "Single-piece FEN parsing failed"
+            );
+
+            checkFEN(
+                compareCompletePositionState(original, restored),
+                "Single-piece FEN round trip failed"
+            );
+        }
+    }
+}
+
+
+void testFENNormalization() {
+    Position position{};
+
+    checkFEN(
+        position.setFEN(
+            "  4k3/8/8/8/8/8/8/4K3   w   qK   -   000   001  "
+        ),
+        "FEN normalization input rejected"
+    );
+
+    checkFEN(
+        position.toFEN() ==
+            "4k3/8/8/8/8/8/8/4K3 w Kq - 0 1",
+        "FEN normalization failed"
+    );
+}
+
+} // namespace
+
+namespace {
+
+void testInvalidFEN() {
+    constexpr std::string_view invalid[] = {
+
+        // Incorrect field count
+        "",
+        "8/8/8/8/8/8/8/8",
+        "8/8/8/8/8/8/8/8 w - - 0",
+        "8/8/8/8/8/8/8/8 w - - 0 1 extra",
+
+        // Incorrect number of ranks
+        "8/8/8/8/8/8/8 w - - 0 1",
+        "8/8/8/8/8/8/8/8/8 w - - 0 1",
+
+        // Incorrect rank widths
+        "7/8/8/8/8/8/8/8 w - - 0 1",
+        "8P/8/8/8/8/8/8/8 w - - 0 1",
+        "P8/8/8/8/8/8/8/8 w - - 0 1",
+        "0/8/8/8/8/8/8/8 w - - 0 1",
+        "9/8/8/8/8/8/8/8 w - - 0 1",
+        "44/8/8/8/8/8/8/8 w - - 0 1",
+
+        // Invalid characters and separators
+        "X7/8/8/8/8/8/8/8 w - - 0 1",
+        ".7/8/8/8/8/8/8/8 w - - 0 1",
+        "8//8/8/8/8/8/8 w - - 0 1",
+        "/8/8/8/8/8/8/8/8 w - - 0 1",
+        "8/8/8/8/8/8/8/8/ w - - 0 1",
+
+        // Invalid side to move
+        "8/8/8/8/8/8/8/8 x - - 0 1",
+        "8/8/8/8/8/8/8/8 W - - 0 1",
+        "8/8/8/8/8/8/8/8 white - - 0 1",
+
+        // Invalid castling rights
+        "8/8/8/8/8/8/8/8 w KK - 0 1",
+        "8/8/8/8/8/8/8/8 w KQK - 0 1",
+        "8/8/8/8/8/8/8/8 w K- - 0 1",
+        "8/8/8/8/8/8/8/8 w X - 0 1",
+        "8/8/8/8/8/8/8/8 w -- - 0 1",
+
+        // Invalid en passant
+        "8/8/8/8/8/8/8/8 w - e4 0 1",
+        "8/8/8/8/8/8/8/8 w - i3 0 1",
+        "8/8/8/8/8/8/8/8 w - e9 0 1",
+        "8/8/8/8/8/8/8/8 w - E3 0 1",
+        "8/8/8/8/8/8/8/8 w - e 0 1",
+        "8/8/8/8/8/8/8/8 w - -- 0 1",
+
+        // Invalid halfmove clocks
+        "8/8/8/8/8/8/8/8 w - - -1 1",
+        "8/8/8/8/8/8/8/8 w - - +1 1",
+        "8/8/8/8/8/8/8/8 w - - 1.5 1",
+        "8/8/8/8/8/8/8/8 w - - 12x 1",
+
+        // Invalid fullmove numbers
+        "8/8/8/8/8/8/8/8 w - - 0 0",
+        "8/8/8/8/8/8/8/8 w - - 0 -1",
+        "8/8/8/8/8/8/8/8 w - - 0 +1",
+        "8/8/8/8/8/8/8/8 w - - 0 1.5",
+        "8/8/8/8/8/8/8/8 w - - 0 abc"
+    };
+
+    Position position{};
+
+    checkFEN(position.setFEN(E4_FEN),
+             "Initial test position parsing failed");
+
+    const Position original = position;
+
+    for (std::string_view fen : invalid) {
+        if (position.setFEN(fen)) {
+            std::cerr << "Incorrectly accepted FEN: "
+                      << fen << '\n';
+
+            throw std::runtime_error(
+                "Invalid FEN accepted"
+            );
+        }
+
+        checkFEN(
+            compareCompletePositionState(position, original),
+            "Failed FEN parsing modified original position"
+        );
+    }
+}
+
+
+void testFENClockBoundaries() {
+    const std::string maxValue =
+        std::to_string(std::numeric_limits<int>::max());
+
+    const std::string prefix =
+        "4k3/8/8/8/8/8/8/4K3 w - - ";
+
+    Position position{};
+
+    const std::string valid =
+        prefix + maxValue + " " + maxValue;
+
+    checkFEN(position.setFEN(valid),
+             "Maximum clock values rejected");
+
+    checkFEN(
+        position.halfmoveClock() ==
+            std::numeric_limits<int>::max() &&
+        position.fullmoveNumber() ==
+            std::numeric_limits<int>::max(),
+        "Maximum clock values parsed incorrectly"
+    );
+
+    const Position original = position;
+
+    const std::string overflow = maxValue + "0";
+
+    checkFEN(
+        !position.setFEN(prefix + overflow + " 1"),
+        "Halfmove clock overflow accepted"
+    );
+
+    checkFEN(
+        compareCompletePositionState(position, original),
+        "Halfmove overflow modified position"
+    );
+
+    checkFEN(
+        !position.setFEN(prefix + "0 " + overflow),
+        "Fullmove number overflow accepted"
+    );
+
+    checkFEN(
+        compareCompletePositionState(position, original),
+        "Fullmove overflow modified position"
+    );
+}
+
+} // namespace
+
+void runFENTests() {
+    testStartingFEN();
+    testEmptyFEN();
+    testE4FEN();
+    testEnPassantFEN();
+
+    testAllFENCastingCombinations();
+    testAllFENEnPassantSquares();
+
+    testFENRoundTrips();
+    testSinglePieceFENRoundTrips();
+    testFENNormalization();
+
+    testInvalidFEN();
+    testFENClockBoundaries();
+
+    std::cout << "All FEN tests passed.\n";
+}

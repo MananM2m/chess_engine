@@ -34,8 +34,11 @@ and position management.
 | Structural position consistency checking | Complete |
 | Starting position initialization | Complete |
 | Starting position factory | Complete |
-| FEN parsing and serialization | Next |
-| Full position legality validation | Planned |
+| Square coordinate conversion | Complete |
+| FEN parsing | Complete |
+| FEN serialization | Complete |
+| FEN round-trip and malformed input testing | Complete |
+| Full position legality validation | Next |
 | Automatic game-state transitions | Planned |
 | Move representation | Planned |
 | Attack generation | Planned |

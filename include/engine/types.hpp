@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <cassert>
 #include <string_view>
-
+#include <string>
 namespace chess {
 
     using Bitboard = std::uint64_t;
@@ -123,5 +123,21 @@ namespace chess {
         if(square == NO_SQUARE){return true;}
         if(!isValidSquare(square)){return false;}
         return (rankOf(square) == 2) || rankOf(square) == 5;
+    }
+
+    inline std::string squareToString(Square square){
+        assert(isValidSquare(square) || square == NO_SQUARE);
+        if (square == NO_SQUARE){return "-";}
+        std::string ret = "";
+        ret += char('a' + fileOf(square));
+        ret += char('1' + rankOf(square));
+        return ret;
+    }
+    constexpr Square stringToSquare(std::string_view coordinates) noexcept{
+        if(coordinates == "-"){return NO_SQUARE;}
+        if (coordinates.size() != 2) {
+            return NO_SQUARE;
+        }
+        return makeSquare(coordinates[1]-1-'0',char(coordinates[0]-'a'));
     }
 }

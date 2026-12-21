@@ -2,6 +2,8 @@
 
 #include "engine/core/board.hpp"
 #include <array>
+#include <string>
+#include <string_view>
 
 namespace chess {
     class Position{
@@ -128,6 +130,10 @@ namespace chess {
             p.setStartingPosition();
             return p;
         }
+
+        bool setFEN(std::string_view fen);
+
+        std::string toFEN() const;
 
     };
 }

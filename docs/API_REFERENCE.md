@@ -205,6 +205,8 @@ All functions in this section support compile-time evaluation.
 | `fileOf(Square square)` | `int` | Returns the zero-based file index of a valid square. |
 | `makeSquare(int rank, int file)` | `Square` | Constructs a square from zero-based rank and file indices. |
 | `isValidSquare(Square square)` | `bool` | Determines whether a square represents a valid chessboard location. |
+| `squareToString(Square square)` | `std::string` | Converts a square into algebraic coordinates or returns "-" for NO_SQUARE. |
+| `stringToSquare(std::string_view coordinates)` | `Square` | Parses lowercase algebraic coordinates and returns NO_SQUARE for invalid input or "-". |
 
 ### Input Contracts
 
@@ -1363,6 +1365,76 @@ Starting position initialization is validated through:
 - Preservation of default construction behavior.
 
 ---
+
+## 14.10 FEN Parsing and Serialization
+
+Declaration: `include/engine/core/position.hpp`
+
+Implementation: `src/core/position.cpp`
+
+| Function | Return Type | Description |
+|---|---|---|
+| `setFEN(std::string_view fen)` | `bool` | Parses a FEN string and replaces the current position upon successful validation. |
+| `toFEN() const` | `std::string` | Serializes the complete position into canonical FEN notation. |
+
+### Supported Fields
+
+- Piece placement.
+- Active color.
+- Castling rights.
+- En passant target.
+- Halfmove clock.
+- Fullmove number.
+
+### Input Validation
+
+The parser requires exactly six whitespace-separated fields.
+
+Validation includes:
+
+- Correct rank count and rank widths.
+- Valid piece characters.
+- Valid empty-square run lengths.
+- Valid active color.
+- Unique castling flags.
+- Structurally valid en passant targets.
+- Valid integer clock values.
+- Integer overflow detection.
+
+Noncanonical whitespace, castling flag order, and leading zeroes
+in numeric fields are accepted and normalized during serialization.
+
+Consecutive empty-square digits are rejected.
+
+### Transactional Parsing
+
+FEN parsing constructs a temporary Position.
+
+The existing position is replaced only after all fields have
+been successfully parsed and structurally validated.
+
+Malformed input returns false without modifying the existing
+position.
+
+### Serialization
+
+Serialization outputs ranks from rank eight to rank one and
+files from A through H.
+
+Consecutive empty squares are compressed into numeric runs.
+
+Castling rights are emitted in KQkq order, with "-" representing
+the absence of rights.
+
+Fields are separated by single spaces.
+
+### Scope
+
+FEN parsing currently validates syntax and structural consistency.
+
+Full chess position legality, including king counts, pawn
+placement, castling eligibility, and en passant consistency,
+is validated separately in later development phases.
 
 
 # Implementation Conventions

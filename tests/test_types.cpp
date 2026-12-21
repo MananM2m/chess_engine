@@ -1,4 +1,6 @@
 #include "engine/types.hpp"
+#include <stdexcept>
+#include <string>
 
 using namespace chess;
 
@@ -234,3 +236,93 @@ static_assert(checkCastlingRights(),
 
 static_assert(checkEnPassantSquares(),
               "En passant square validation failed");
+
+constexpr bool checkStringToSquare() {
+    for (int rank = 0; rank < 8; ++rank) {
+        for (int file = 0; file < 8; ++file) {
+            const char coordinates[2] = {
+                static_cast<char>('a' + file),
+                static_cast<char>('1' + rank)
+            };
+
+            const std::string_view text{coordinates, 2};
+
+            const Square expected =
+                static_cast<Square>(rank * 8 + file);
+
+            if (stringToSquare(text) != expected)
+                return false;
+        }
+    }
+
+    return true;
+}
+
+
+constexpr bool checkInvalidSquareStrings() {
+    constexpr std::string_view invalid[] = {
+        "",
+        "-",
+        "a",
+        "1",
+        "a0",
+        "a9",
+        "i1",
+        "z8",
+        "A1",
+        "H8",
+        "aa",
+        "11",
+        "a10",
+        "a1 ",
+        " a1",
+        " a1 ",
+        "a-",
+        "--",
+        "/1",
+        "a/"
+    };
+
+    for (std::string_view text : invalid) {
+        if (stringToSquare(text) != NO_SQUARE)
+            return false;
+    }
+
+    return true;
+}
+
+
+static_assert(checkStringToSquare(),
+              "Square coordinate parsing failed");
+
+static_assert(checkInvalidSquareStrings(),
+              "Invalid square coordinate handling failed");
+
+
+void runSquareStringTests() {
+    for (int i = 0; i < 64; ++i) {
+        const Square square = static_cast<Square>(i);
+
+        std::string expected;
+
+        expected += static_cast<char>('a' + i % 8);
+        expected += static_cast<char>('1' + i / 8);
+
+        const std::string actual = squareToString(square);
+
+        if (actual != expected)
+            throw std::runtime_error(
+                "Square serialization failed"
+            );
+
+        if (stringToSquare(actual) != square)
+            throw std::runtime_error(
+                "Square round-trip conversion failed"
+            );
+    }
+
+    if (squareToString(NO_SQUARE) != "-")
+        throw std::runtime_error(
+            "NO_SQUARE serialization failed"
+        );
+}

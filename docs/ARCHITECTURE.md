@@ -120,6 +120,24 @@ preconditions during development.
 External inputs such as FEN strings will require explicit validation
 before invoking internal mutation operations.
 
+### Position Input and Serialization
+
+FEN parsing and serialization provide a textual interface
+to the internal Position representation.
+
+External input is explicitly validated before invoking
+assertion-protected board and position mutation functions.
+
+Parsing follows a transactional construction model:
+a temporary Position is constructed and validated before
+being assigned to the destination object.
+
+Invalid input therefore does not partially modify an
+existing position.
+
+String processing is kept outside performance-critical
+move generation and search operations.
+
 ## Performance Engineering Strategy
 
 The engine prioritizes correctness, modularity, and maintainability
