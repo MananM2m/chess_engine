@@ -138,6 +138,21 @@ existing position.
 String processing is kept outside performance-critical
 move generation and search operations.
 
+### Compact Move Representation
+
+Chess moves are represented using packed 16-bit integers.
+
+The encoding stores source and destination squares in
+six-bit fields and a four-bit move classification.
+
+This representation reduces memory requirements for
+move lists, search stacks, and future transposition tables.
+
+Move representation is independent of Position and Board.
+
+Movement rules and legality checks remain responsibilities
+of move generation and position management.
+
 ## Performance Engineering Strategy
 
 The engine prioritizes correctness, modularity, and maintainability

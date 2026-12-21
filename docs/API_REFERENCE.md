@@ -1436,6 +1436,117 @@ Full chess position legality, including king counts, pawn
 placement, castling eligibility, and en passant consistency,
 is validated separately in later development phases.
 
+---
+
+# 15. Move Representation
+
+Source: `include/engine/core/move.hpp`
+
+## 15.1 Move Class
+
+The Move class represents a chess move using a packed
+16-bit unsigned integer.
+
+| Field | Bit Range | Width |
+|---|---|---|
+| Source square | 0-5 | 6 bits |
+| Destination square | 6-11 | 6 bits |
+| Move flag | 12-15 | 4 bits |
+
+The representation occupies two bytes and supports
+56,448 non-null combinations of distinct squares
+and supported move flags.
+
+An all-zero encoding represents a null move.
+
+Move encoding is independent of board state and does
+not imply chess move legality.
+
+## 15.2 MoveFlag
+
+Underlying type: `std::uint8_t`
+
+| Enumerator | Value |
+|---|---:|
+| `QUIET_MOVE` | 0 |
+| `DOUBLE_PAWN_PUSH` | 1 |
+| `KING_CASTLE` | 2 |
+| `QUEEN_CASTLE` | 3 |
+| `CAPTURE` | 4 |
+| `EN_PASSANT` | 5 |
+| Reserved | 6 |
+| Reserved | 7 |
+| `KNIGHT_PROMOTION` | 8 |
+| `BISHOP_PROMOTION` | 9 |
+| `ROOK_PROMOTION` | 10 |
+| `QUEEN_PROMOTION` | 11 |
+| `KNIGHT_PROMOTION_CAPTURE` | 12 |
+| `BISHOP_PROMOTION_CAPTURE` | 13 |
+| `ROOK_PROMOTION_CAPTURE` | 14 |
+| `QUEEN_PROMOTION_CAPTURE` | 15 |
+
+The third flag bit identifies captures.
+The fourth flag bit identifies promotions.
+
+For promotion flags, the lowest two bits identify
+the promoted piece type.
+
+## 15.3 Validation
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isValidMoveFlag(MoveFlag flag)` | `bool` | Checks whether a move flag uses a supported encoding. |
+
+Construction of non-null moves requires valid,
+distinct source and destination squares and a valid flag.
+
+## 15.4 Constructors
+
+| Constructor | Description |
+|---|---|
+| `Move()` | Constructs a null move. |
+| `Move(Square from, Square to, MoveFlag flag)` | Encodes a move. Defaults to QUIET_MOVE. |
+
+## 15.5 Accessors
+
+| Function | Return Type | Description |
+|---|---|---|
+| `from()` | `Square` | Extracts the source square. |
+| `to()` | `Square` | Extracts the destination square. |
+| `flag()` | `MoveFlag` | Extracts the move classification. |
+| `raw()` | `std::uint16_t` | Returns the complete packed encoding. |
+
+Null move square accessors return NO_SQUARE.
+
+## 15.6 Classification
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isNull()` | `bool` | Checks whether the move represents an absent move. |
+| `isCapture()` | `bool` | Identifies captures, including en passant and promotion captures. |
+| `isPromotion()` | `bool` | Identifies promotion moves. |
+| `isCastle()` | `bool` | Identifies castling moves. |
+| `isEnPassant()` | `bool` | Identifies en passant moves. |
+| `isDoublePawnPush()` | `bool` | Identifies double pawn pushes. |
+| `promotionType()` | `PieceType` | Extracts the promotion piece or returns NO_PIECE_TYPE. |
+
+## 15.7 Equality
+
+Move equality compares complete encoded move values.
+
+Moves with different source squares, destination squares,
+or flags are considered distinct.
+
+## 15.8 Testing
+
+Move representation is verified using compile-time
+assertions and exhaustive runtime testing.
+
+All 256 representable flag values and all 56,448 supported
+non-null move encodings are tested.
+
+Tests cover memory size, encoding, decoding, classification,
+promotion extraction, equality, and null move behavior.
 
 # Implementation Conventions
 
