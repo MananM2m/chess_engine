@@ -9,6 +9,7 @@ void runBitboardOutputTests();
 void runBoardVisualizationTests();
 void runSquareStringTests();
 void runFENTests();
+void runMoveTests();
 
 int main() {
     static_assert(
@@ -20,7 +21,7 @@ int main() {
     runBoardVisualizationTests();
     runSquareStringTests();
     runFENTests();
-    
+    runMoveTests();
 
     return 0;
 }
