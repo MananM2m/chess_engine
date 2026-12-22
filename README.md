@@ -25,9 +25,6 @@ development and is not yet capable of playing complete chess games.
 - Compile-time, exhaustive, and randomized differential tests.
 - Chessboard visualization.
 - Position representation and game-state management.
-- FEN parsing and serialization.
-- Chessboard visualization.
-- Position representation and game-state management.
 - Castling rights and en passant state management.
 - Starting position construction.
 - FEN parsing, serialization, and transactional input validation.
@@ -35,6 +32,9 @@ development and is not yet capable of playing complete chess games.
 - Piece count and promotion budget validation.
 - Castling and en passant consistency validation.
 - Exhaustive king separation and position validity testing.
+- Compact 16-bit move representation.
+- Move flag encoding and classification.
+- Exhaustive validation of all 56,448 supported move encodings.
 
 ### In Progress
 

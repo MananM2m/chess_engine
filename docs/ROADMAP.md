@@ -38,7 +38,6 @@ and position management.
 | FEN parsing | Complete |
 | FEN serialization | Complete |
 | FEN round-trip and malformed input testing | Complete |
-| Full position legality validation | Complete |
 | Move representation | Complete |
 | Move flag encoding | Complete |
 | Exhaustive move encoding tests | Complete |

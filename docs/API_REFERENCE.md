@@ -26,6 +26,7 @@ Everything is under namespace "chess"
 - Bit Scanning and Iteration
 - Board Representation and Operations
 - Position Representation
+- Move Representation
 - Implementation Conventions
 
 ---
