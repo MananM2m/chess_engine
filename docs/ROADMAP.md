@@ -42,9 +42,24 @@ and position management.
 | Move representation | Complete |
 | Move flag encoding | Complete |
 | Exhaustive move encoding tests | Complete |
-| Move lists | Next |
-| UCI move notation | Next |
-| Attack generation | Planned |
+| Chess-specific position validation | Complete |
+| King count validation | Complete |
+| Pawn placement validation | Complete |
+| Piece count validation | Complete |
+| Promotion budget validation | Complete |
+| King separation validation | Complete |
+| Castling rights consistency validation | Complete |
+| En passant state consistency validation | Complete |
+| Exhaustive position validity testing | Complete |
+| Pawn attack generation | Next |
+| Knight attack generation | Planned |
+| King attack generation | Planned |
+| Sliding piece attack generation | Planned |
+| Compile-time attack lookup tables | Planned |
+| Square attack detection | Planned |
+| Check detection | Planned |
+| King-safety position validation | Planned |
+| Move representation | Planned |
 | Automatic game-state transitions | Planned |
 | Pseudo-legal move generation | Planned |
 | Legal move generation | Planned |
@@ -67,6 +82,19 @@ and position management.
 - Distinguish structural consistency from full chess position legality.
 - Keep position construction independent of legal move execution.
 - Validate small game-state domains exhaustively at compile time.
+- Separate structural consistency, chess-specific position
+  validity, and individual move legality.
+- Preserve independent FEN parsing and position construction.
+- Validate promoted piece distributions using a minimum
+  promotion budget rather than fixed original piece limits.
+- Use bitboard shifting to detect adjacent kings.
+- Validate historical game-state flags against current
+  piece placement.
+- Use short-circuit evaluation for position validation.
+- Verify bitboard-based validation against independent
+  coordinate-based reference implementations.
+- Defer king-safety validation until attack generation
+  is available.
 
 
 | Phase | Milestone | Verification |

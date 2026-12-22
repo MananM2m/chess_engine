@@ -1227,9 +1227,11 @@ A structurally consistent Position satisfies the following conditions:
 Structural consistency does not imply that a position is legal
 under the rules of chess.
 
-Relationships between individual position components are not
-currently enforced. Full position validation and move legality
-will be implemented separately.
+Relationships between individual position components are
+validated separately through Position::isValid().
+
+Structural consistency remains independent of chess-specific
+position validity and legal move execution.
 
 ## 14.5 Castling Rights Management
 
@@ -1430,11 +1432,173 @@ Fields are separated by single spaces.
 
 ### Scope
 
-FEN parsing currently validates syntax and structural consistency.
+FEN parsing validates syntax and structural consistency.
 
-Full chess position legality, including king counts, pawn
-placement, castling eligibility, and en passant consistency,
-is validated separately in later development phases.
+Chess-specific position constraints are evaluated separately
+through Position::isValid().
+
+Successfully parsing a FEN string does not guarantee that
+the resulting position satisfies all chess rules.
+
+## 14.11 Chess Position Validation
+
+Source: `include/engine/core/position.hpp`
+
+### Public API
+
+| Function | Return Type | Description |
+|---|---|---|
+| `isValid() const` | `bool` | Determines whether a position satisfies the currently implemented chess-specific validity constraints. |
+
+### Internal Validation Functions
+
+| Function | Return Type | Description |
+|---|---|---|
+| `hasValidKingCount() const` | `bool` | Verifies exactly one king of each color. |
+| `hasValidPawnPlacement() const` | `bool` | Rejects pawns occupying the first or eighth rank. |
+| `validatePromotions(Color color) const` | `bool` | Determines whether the piece distribution satisfies the minimum promotion budget. |
+| `hasValidPieceCount() const` | `bool` | Validates total piece counts, pawn counts, and promotion requirements. |
+| `hasValidKingSeparation() const` | `bool` | Determines whether the two kings occupy nonadjacent squares. |
+| `hasValidCastlingRights() const` | `bool` | Verifies that stored castling rights agree with king and rook placement. |
+| `hasValidEnPassantState() const` | `bool` | Validates the stored en passant target against piece placement, active color, and the halfmove clock. |
+
+All validation functions support compile-time evaluation,
+are declared `noexcept`, and do not modify position state.
+
+### Validation Order
+
+Position validity is evaluated through short-circuit conjunction
+in the following order:
+
+1. Structural consistency.
+2. King count.
+3. Pawn placement.
+4. Piece counts and promotion requirements.
+5. King separation.
+6. Castling rights consistency.
+7. En passant state consistency.
+
+Evaluation terminates immediately when a condition fails.
+
+### King and Pawn Constraints
+
+A valid position must contain exactly one king of each color.
+
+Pawns cannot occupy the first or eighth rank.
+
+Pawn placement is validated using the bitboard expression:
+
+    (pawns & (RANK_1 | RANK_8)) == 0
+
+King separation is validated by combining the eight directional
+shifts of the white king bitboard and checking for intersection
+with the black king bitboard.
+
+### Piece Counts and Promotion Budget
+
+Each color may have at most 16 pieces and eight pawns.
+
+The minimum required number of promotions is calculated as:
+
+    P = max(0, queens - 1)
+      + max(0, rooks - 2)
+      + max(0, bishops - 2)
+      + max(0, knights - 2)
+
+The following constraint must hold:
+
+    P + remainingPawns <= 8
+
+This permits additional promoted pieces while rejecting
+distributions that exceed the available promotion budget.
+
+This calculation establishes a necessary condition rather
+than proving historical reachability.
+
+### Castling Rights Consistency
+
+| Castling Right | Required King | Required Rook |
+|---|---|---|
+| White kingside | E1 | H1 |
+| White queenside | E1 | A1 |
+| Black kingside | E8 | H8 |
+| Black queenside | E8 | A8 |
+
+Each stored castling right requires the corresponding king
+and correctly colored rook to occupy their original squares.
+
+Temporary obstacles, attacked squares, and check conditions
+are not evaluated by castling rights validation.
+
+### En Passant State Consistency
+
+If the en passant target is NO_SQUARE, the en passant state
+is considered valid.
+
+Otherwise, the following conditions must hold:
+
+- The target square is empty.
+- The target rank agrees with the active color.
+- An opposing pawn occupies the expected destination square.
+- The original square of that pawn is empty.
+- The halfmove clock is zero.
+
+| Active Color | Target Rank | Pawn Rank | Origin Rank |
+|---|---:|---:|---:|
+| White | 6 | 5 | 7 |
+| Black | 3 | 4 | 2 |
+
+The existence of an opposing pawn capable of capturing
+en passant is not required.
+
+### Structural Consistency versus Position Validity
+
+The engine distinguishes three concepts:
+
+| Concept | Responsibility |
+|---|---|
+| Structural consistency | Correct internal board and game-state representation. |
+| Position validity | Compliance with implemented chess-specific position constraints. |
+| Move legality | Whether an individual move satisfies all chess rules. |
+
+FEN parsing and position construction remain independent
+of chess-specific position validation.
+
+This permits the construction of structurally consistent
+but invalid positions for testing and debugging.
+
+### Current Limitations
+
+Position validity does not yet evaluate:
+
+- Whether the inactive player's king is in check.
+- Historical reachability from the starting position.
+- Bishop-color-specific promotion requirements.
+- Legal move availability.
+- Checkmate, stalemate, or draw conditions.
+
+King-safety validation will be extended following the
+implementation of attack generation.
+
+### Testing
+
+Source: `tests/test_position.cpp`
+
+Validation is tested through compile-time assertions,
+reference FEN positions, exhaustive enumeration, and
+independent coordinate-based reference implementations.
+
+| Test Category | Coverage |
+|---|---|
+| King separation | All 4,032 distinct ordered king-square combinations |
+| Pawn placement | 124 color-square combinations |
+| Castling combinations | All 256 rook-availability and castling-right combinations |
+| Castling piece requirements | Missing, displaced, incorrect-color, and incorrect-type pieces |
+| En passant validation | All 16 possible target squares and associated invalid states |
+| Piece counts | Boundary conditions and excessive piece distributions |
+| Promotion validation | Individual and combined promotion requirements |
+| Compile-time validation | Starting position, kings-only position, and empty position |
+
 
 ---
 

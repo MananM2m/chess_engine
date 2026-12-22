@@ -4,6 +4,7 @@
 #include <array>
 #include <string>
 #include <string_view>
+#include <algorithm>
 
 namespace chess {
     class Position{
@@ -14,6 +15,97 @@ namespace chess {
         int fullmoveNumber_ = 1;
         CastlingRights castlingRights_ = NO_CASTLING;
         Square enPassantSquare_ = NO_SQUARE;
+
+        constexpr bool hasValidKingCount() const noexcept{
+            return (board_.pieceCount(WHITE, KING) == 1) &&
+                    (board_.pieceCount(BLACK, KING) == 1);
+        }
+        constexpr bool hasValidPawnPlacement() const noexcept{
+            return (board_.pieces(PAWN) & (RANK_1 | RANK_8)) == 0;
+        }
+        constexpr bool validatePromotions(Color color) const noexcept{
+            return std::max(0,board_.pieceCount(color, QUEEN) - 1) +
+                    std::max(0,board_.pieceCount(color, ROOK) - 2) +
+                    std::max(0,board_.pieceCount(color, BISHOP) - 2) + 
+                    std::max(0,board_.pieceCount(color, KNIGHT) - 2) +
+                    std::max(0,board_.pieceCount(color, PAWN)) <= 8;
+        }
+        constexpr bool hasValidPieceCount() const noexcept {
+            return board_.pieceCount(WHITE) <= 16 &&
+                board_.pieceCount(BLACK) <= 16 &&
+                board_.pieceCount(WHITE, PAWN) <= 8 &&
+                board_.pieceCount(BLACK, PAWN) <= 8 &&
+                validatePromotions(WHITE) &&
+                validatePromotions(BLACK);
+        }
+        constexpr bool hasValidKingSeparation() const noexcept {
+            const Bitboard wking = board_.pieces(WHITE, KING);
+            const Bitboard bking = board_.pieces(BLACK, KING);
+
+            const Bitboard adjacent =
+                shiftNorth(wking) |
+                shiftSouth(wking) |
+                shiftWest(wking) |
+                shiftEast(wking) |
+                shiftSouthWest(wking) |
+                shiftNorthWest(wking) |
+                shiftSouthEast(wking) |
+                shiftNorthEast(wking);
+
+            return (adjacent & bking) == 0;
+        }
+
+        constexpr bool hasValidCastlingRights() const noexcept{
+            if(hasCastlingRights(WHITE_KINGSIDE_CASTLING)){
+                if (board_.pieceAt(E1) != W_KING || board_.pieceAt(H1) != W_ROOK){
+                    return false;
+                }
+            }
+            if(hasCastlingRights(WHITE_QUEENSIDE_CASTLING)){
+                if (board_.pieceAt(E1) != W_KING || board_.pieceAt(A1) != W_ROOK){
+                    return false;
+                }
+            }
+            if(hasCastlingRights(BLACK_KINGSIDE_CASTLING)){
+                if (board_.pieceAt(E8) != B_KING || board_.pieceAt(H8) != B_ROOK){
+                    return false;
+                }
+            }
+            if(hasCastlingRights(BLACK_QUEENSIDE_CASTLING)){
+                if (board_.pieceAt(E8) != B_KING || board_.pieceAt(A8) != B_ROOK){
+                    return false;
+                }
+            }
+            return true;
+            
+        }
+
+        constexpr bool hasValidEnPassantState() const noexcept {
+            if (!hasEnPassantSquare()) {
+                return true;
+            }
+
+            const Square ep = enPassantSquare_;
+
+            const bool whiteToMove = sideToMove() == WHITE;
+
+            if (!board_.isEmpty(ep) || halfmoveClock_ != 0) {
+                return false;
+            }
+            if (rankOf(ep) != (whiteToMove ? 5 : 2)) {
+                return false;
+            }
+            const Square pawnSquare = static_cast<Square>(
+                ep + (whiteToMove ? -8 : 8)
+            );
+            const Square originSquare = static_cast<Square>(
+                ep + (whiteToMove ? 8 : -8)
+            );
+            const Piece expectedPawn = whiteToMove ? B_PAWN : W_PAWN;
+
+            return board_.pieceAt(pawnSquare) == expectedPawn &&
+                board_.isEmpty(originSquare);
+        }
 
         public:
         constexpr const Board& board() const noexcept{
@@ -134,6 +226,16 @@ namespace chess {
         bool setFEN(std::string_view fen);
 
         std::string toFEN() const;
+
+        constexpr bool isValid() const noexcept {
+            return isConsistent() &&
+                hasValidKingCount() &&
+                hasValidPawnPlacement() &&
+                hasValidPieceCount() &&
+                hasValidKingSeparation() &&
+                hasValidCastlingRights() &&
+                hasValidEnPassantState();
+        }
 
     };
 }
