@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <cstdlib>
 #include <utility>
 
 namespace {
@@ -1452,4 +1453,590 @@ void runFENTests() {
     testFENClockBoundaries();
 
     std::cout << "All FEN tests passed.\n";
+}
+
+namespace {
+
+using namespace chess;
+
+void checkValidity(bool condition, const char* message) {
+    if (!condition) {
+        throw std::runtime_error(message);
+    }
+}
+
+constexpr Position makeKingsOnlyPosition() {
+    Board board{};
+    board.putPiece(W_KING, E1);
+    board.putPiece(B_KING, E8);
+
+    Position position{};
+    position.setBoard(board);
+
+    return position;
+}
+
+// Compile-time validation
+static_assert(Position::startingPosition().isValid(),
+              "Starting position rejected");
+
+static_assert(makeKingsOnlyPosition().isValid(),
+              "Kings-only position rejected");
+
+static_assert(!Position{}.isValid(),
+              "Empty position accepted");
+
+
+void testPositionValidity() {
+    struct TestCase {
+        std::string_view fen;
+        bool expected;
+        const char* description;
+    };
+
+    constexpr TestCase cases[] = {
+        // Valid positions
+        {
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            true, "Starting position"
+        },
+        {
+            "4k3/8/8/8/8/8/8/4K3 w - - 0 1",
+            true, "Kings only"
+        },
+        {
+            "4k3/8/8/8/8/8/8/4K3 b - - 50 100",
+            true, "No en passant with nonzero halfmove clock"
+        },
+
+        // King count
+        {
+            "8/8/8/8/8/8/8/8 w - - 0 1",
+            false, "Empty board"
+        },
+        {
+            "4k3/8/8/8/8/8/8/8 w - - 0 1",
+            false, "Missing white king"
+        },
+        {
+            "8/8/8/8/8/8/8/4K3 w - - 0 1",
+            false, "Missing black king"
+        },
+        {
+            "4k3/8/8/8/8/8/8/3KK3 w - - 0 1",
+            false, "Two white kings"
+        },
+        {
+            "3kk3/8/8/8/8/8/8/4K3 w - - 0 1",
+            false, "Two black kings"
+        },
+
+        // Pawn placement
+        {
+            "4k3/8/8/8/8/8/8/P3K3 w - - 0 1",
+            false, "White pawn on rank 1"
+        },
+        {
+            "P3k3/8/8/8/8/8/8/4K3 w - - 0 1",
+            false, "White pawn on rank 8"
+        },
+        {
+            "4k3/8/8/8/8/8/8/p3K3 w - - 0 1",
+            false, "Black pawn on rank 1"
+        },
+        {
+            "p3k3/8/8/8/8/8/8/4K3 w - - 0 1",
+            false, "Black pawn on rank 8"
+        },
+
+        // Piece counts
+        {
+            "4k3/8/8/8/8/8/PPPPPPPP/4K3 w - - 0 1",
+            true, "Exactly eight white pawns"
+        },
+        {
+            "4k3/8/8/8/8/P7/PPPPPPPP/4K3 w - - 0 1",
+            false, "Nine white pawns"
+        },
+        {
+            "4k3/pppppppp/p7/8/8/8/8/4K3 w - - 0 1",
+            false, "Nine black pawns"
+        },
+        {
+            "rnbqkbnr/pppppppp/8/8/8/Q7/"
+            "PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            false, "Seventeen white pieces"
+        },
+        {
+            "rnbqkbnr/pppppppp/q7/8/8/8/"
+            "PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            false, "Seventeen black pieces"
+        },
+
+        // Promotions
+        {
+            "4k3/8/8/8/8/QQ6/PPPPPPP1/4K3 w - - 0 1",
+            true, "Two queens and seven pawns"
+        },
+        {
+            "4k3/8/8/8/8/QQ6/PPPPPPPP/4K3 w - - 0 1",
+            false, "Two queens and eight pawns"
+        },
+        {
+            "4k3/8/8/8/8/RRR5/PPPPPPP1/4K3 w - - 0 1",
+            true, "Three rooks and seven pawns"
+        },
+        {
+            "4k3/8/8/8/8/RRR5/PPPPPPPP/4K3 w - - 0 1",
+            false, "Three rooks and eight pawns"
+        },
+        {
+            "4k3/8/8/8/8/NNN5/PPPPPPP1/4K3 w - - 0 1",
+            true, "Three knights and seven pawns"
+        },
+        {
+            "4k3/8/8/8/8/NNN5/PPPPPPPP/4K3 w - - 0 1",
+            false, "Three knights and eight pawns"
+        },
+        {
+            "4k3/8/8/8/8/BBB5/PPPPPPP1/4K3 w - - 0 1",
+            true, "Three bishops and seven pawns"
+        },
+        {
+            "4k3/8/8/8/8/BBB5/PPPPPPPP/4K3 w - - 0 1",
+            false, "Three bishops and eight pawns"
+        },
+        {
+            "4k3/8/8/8/8/QQRRR3/PPPPPP2/4K3 w - - 0 1",
+            true, "Two promotions and six pawns"
+        },
+        {
+            "4k3/8/8/8/8/QQRRR3/PPPPPPP1/4K3 w - - 0 1",
+            false, "Combined promotion budget exceeded"
+        },
+        {
+            "4k3/ppppppp1/qq6/8/8/8/8/4K3 w - - 0 1",
+            true, "Valid black promotion"
+        },
+        {
+            "4k3/pppppppp/qq6/8/8/8/8/4K3 w - - 0 1",
+            false, "Invalid black promotion"
+        },
+        {
+            "rnbqkbnr/pppppppp/8/8/8/Q7/"
+            "1PPPPPPP/RNBQKBNR w KQkq - 0 1",
+            true, "Sixteen white pieces including promotion"
+        }
+    };
+
+    for (const auto& test : cases) {
+        Position position{};
+
+        checkValidity(position.setFEN(test.fen),
+                      "Test FEN parsing failed");
+
+        checkValidity(position.isConsistent(),
+                      "Test position structurally inconsistent");
+
+        if (position.isValid() != test.expected) {
+            std::cerr << "FAILED: " << test.description
+                      << "\nFEN: " << test.fen
+                      << "\nExpected: " << test.expected
+                      << "\nActual: " << position.isValid()
+                      << '\n';
+
+            throw std::runtime_error(
+                "Position validity test failed"
+            );
+        }
+    }
+}
+
+} // namespace
+
+namespace {
+
+void testAllKingSeparations() {
+    int tested = 0;
+    int valid = 0;
+    int invalid = 0;
+
+    for (int w = 0; w < BOARD_SIZE; ++w) {
+        for (int b = 0; b < BOARD_SIZE; ++b) {
+            if (w == b)
+                continue;
+
+            const Square white = static_cast<Square>(w);
+            const Square black = static_cast<Square>(b);
+
+            const int rankDifference =
+                std::abs(rankOf(white) - rankOf(black));
+
+            const int fileDifference =
+                std::abs(fileOf(white) - fileOf(black));
+
+            const bool expected =
+                rankDifference > 1 || fileDifference > 1;
+
+            Board board{};
+            board.putPiece(W_KING, white);
+            board.putPiece(B_KING, black);
+
+            Position position{};
+            position.setBoard(board);
+
+            if (position.isValid() != expected) {
+                std::cerr
+                    << "King separation failed: "
+                    << squareToString(white) << ", "
+                    << squareToString(black) << '\n';
+
+                throw std::runtime_error(
+                    "King separation test failed"
+                );
+            }
+
+            ++tested;
+
+            if (expected)
+                ++valid;
+            else
+                ++invalid;
+        }
+    }
+
+    checkValidity(tested == 4032,
+                  "Incorrect king separation test count");
+
+    checkValidity(valid == 3612,
+                  "Incorrect valid king pair count");
+
+    checkValidity(invalid == 420,
+                  "Incorrect adjacent king pair count");
+}
+
+} // namespace
+
+namespace {
+
+void testAllPawnPlacements() {
+    for (int c = 0; c < NUM_COLORS; ++c) {
+        const Color color = static_cast<Color>(c);
+
+        for (int s = 0; s < BOARD_SIZE; ++s) {
+            const Square square = static_cast<Square>(s);
+
+            if (square == E1 || square == E8)
+                continue;
+
+            Board board{};
+            board.putPiece(W_KING, E1);
+            board.putPiece(B_KING, E8);
+            board.putPiece(makePiece(color, PAWN), square);
+
+            Position position{};
+            position.setBoard(board);
+
+            const bool expected =
+                rankOf(square) != 0 &&
+                rankOf(square) != 7;
+
+            if (position.isValid() != expected) {
+                std::cerr
+                    << "Pawn placement failed at "
+                    << squareToString(square) << '\n';
+
+                throw std::runtime_error(
+                    "Pawn placement test failed"
+                );
+            }
+        }
+    }
+}
+
+} // namespace
+
+namespace {
+
+void testAllCastlingValidityCombinations() {
+    constexpr Square rookSquares[] = {
+        H1, A1, H8, A8
+    };
+
+    constexpr Piece rookPieces[] = {
+        W_ROOK, W_ROOK, B_ROOK, B_ROOK
+    };
+
+    for (int available = 0; available < 16; ++available) {
+        Board board{};
+
+        board.putPiece(W_KING, E1);
+        board.putPiece(B_KING, E8);
+
+        for (int i = 0; i < 4; ++i) {
+            if (available & (1 << i)) {
+                board.putPiece(rookPieces[i], rookSquares[i]);
+            }
+        }
+
+        for (int rights = 0; rights < 16; ++rights) {
+            Position position{};
+            position.setBoard(board);
+
+            position.setCastlingRights(
+                static_cast<CastlingRights>(rights)
+            );
+
+            const bool expected =
+                (available & rights) == rights;
+
+            checkValidity(
+                position.isValid() == expected,
+                "Castling rights combination failed"
+            );
+        }
+    }
+}
+
+
+void testCastlingPieceRequirements() {
+    struct CastlingCase {
+        CastlingRights right;
+        Square kingSquare;
+        Square rookSquare;
+        Square displacedKing;
+        Piece king;
+        Piece rook;
+        Piece wrongColorRook;
+    };
+
+    constexpr CastlingCase cases[] = {
+        {
+            WHITE_KINGSIDE_CASTLING,
+            E1, H1, D1,
+            W_KING, W_ROOK, B_ROOK
+        },
+        {
+            WHITE_QUEENSIDE_CASTLING,
+            E1, A1, D1,
+            W_KING, W_ROOK, B_ROOK
+        },
+        {
+            BLACK_KINGSIDE_CASTLING,
+            E8, H8, D8,
+            B_KING, B_ROOK, W_ROOK
+        },
+        {
+            BLACK_QUEENSIDE_CASTLING,
+            E8, A8, D8,
+            B_KING, B_ROOK, W_ROOK
+        }
+    };
+
+    for (const auto& test : cases) {
+        Position position = makeKingsOnlyPosition();
+
+        Board board = position.board();
+        board.putPiece(test.rook, test.rookSquare);
+
+        position.setBoard(board);
+        position.setCastlingRights(test.right);
+
+        checkValidity(position.isValid(),
+                      "Valid castling right rejected");
+
+        // King is not on its original square
+        Board modified = board;
+
+        modified.movePiece(test.kingSquare,
+                           test.displacedKing);
+
+        position.setBoard(modified);
+
+        checkValidity(!position.isValid(),
+                      "Castling accepted with displaced king");
+
+        // Rook is absent
+        modified = board;
+        modified.removePiece(test.rookSquare);
+
+        position.setBoard(modified);
+
+        checkValidity(!position.isValid(),
+                      "Castling accepted without rook");
+
+        // Rook belongs to the wrong color
+        modified.putPiece(test.wrongColorRook,
+                          test.rookSquare);
+
+        position.setBoard(modified);
+
+        checkValidity(!position.isValid(),
+                      "Castling accepted with enemy rook");
+
+        // Correct color, wrong piece type
+        modified.removePiece(test.rookSquare);
+
+        modified.putPiece(
+            makePiece(colorOf(test.king), KNIGHT),
+            test.rookSquare
+        );
+
+        position.setBoard(modified);
+
+        checkValidity(!position.isValid(),
+                      "Castling accepted without correct piece");
+
+        // Invalid castling rights removed
+        position.setCastlingRights(NO_CASTLING);
+
+        checkValidity(position.isValid(),
+                      "Position rejected after rights removed");
+    }
+}
+
+} // namespace
+
+namespace {
+
+void testEnPassantValidity() {
+    for (int c = 0; c < NUM_COLORS; ++c) {
+        const Color activeColor = static_cast<Color>(c);
+        const Color pawnColor = oppositeColor(activeColor);
+
+        const bool whiteToMove = activeColor == WHITE;
+
+        const int targetRank = whiteToMove ? 5 : 2;
+        const int pawnRank   = whiteToMove ? 4 : 3;
+        const int originRank = whiteToMove ? 6 : 1;
+
+        const Piece pawn = makePiece(pawnColor, PAWN);
+
+        for (int file = 0; file < NUM_FILES; ++file) {
+            const Square target =
+                makeSquare(targetRank, file);
+
+            const Square pawnSquare =
+                makeSquare(pawnRank, file);
+
+            const Square origin =
+                makeSquare(originRank, file);
+
+            Position position = makeKingsOnlyPosition();
+
+            Board board = position.board();
+            board.putPiece(pawn, pawnSquare);
+
+            position.setBoard(board);
+            position.setSideToMove(activeColor);
+            position.setEnPassantSquare(target);
+            position.setHalfmoveClock(0);
+            position.setFullmoveNumber(2);
+
+            const Position original = position;
+
+            // Valid target, no capturing pawn required
+            checkValidity(position.isValid(),
+                          "Valid en passant state rejected");
+
+            // Incorrect side to move
+            position.setSideToMove(pawnColor);
+
+            checkValidity(!position.isValid(),
+                          "Incorrect en passant turn accepted");
+
+            position = original;
+
+            // Target square occupied
+            Board modified = board;
+            modified.putPiece(
+                makePiece(activeColor, KNIGHT), target
+            );
+
+            position.setBoard(modified);
+
+            checkValidity(!position.isValid(),
+                          "Occupied en passant target accepted");
+
+            position = original;
+
+            // Pawn is missing
+            modified = board;
+            modified.removePiece(pawnSquare);
+
+            position.setBoard(modified);
+
+            checkValidity(!position.isValid(),
+                          "Missing en passant pawn accepted");
+
+            // Pawn has incorrect color
+            modified.putPiece(
+                makePiece(activeColor, PAWN), pawnSquare
+            );
+
+            position.setBoard(modified);
+
+            checkValidity(!position.isValid(),
+                          "Wrong-color en passant pawn accepted");
+
+            position = original;
+
+            // Correct color, incorrect piece type
+            modified = board;
+            modified.removePiece(pawnSquare);
+
+            modified.putPiece(
+                makePiece(pawnColor, KNIGHT), pawnSquare
+            );
+
+            position.setBoard(modified);
+
+            checkValidity(!position.isValid(),
+                          "Non-pawn en passant piece accepted");
+
+            position = original;
+
+            // Original pawn square occupied
+            modified = board;
+
+            modified.putPiece(
+                makePiece(pawnColor, KNIGHT), origin
+            );
+
+            position.setBoard(modified);
+
+            checkValidity(!position.isValid(),
+                          "Occupied pawn origin accepted");
+
+            position = original;
+
+            // Nonzero halfmove clock
+            position.setHalfmoveClock(1);
+
+            checkValidity(!position.isValid(),
+                          "Nonzero en passant clock accepted");
+
+            position = original;
+
+            // Clear target and use a nonzero clock
+            position.clearEnPassantSquare();
+            position.setHalfmoveClock(25);
+
+            checkValidity(position.isValid(),
+                          "Missing en passant target rejected");
+        }
+    }
+}
+
+} // namespace
+
+void runPositionValidityTests() {
+    testPositionValidity();
+    testAllKingSeparations();
+    testAllPawnPlacements();
+    testAllCastlingValidityCombinations();
+    testCastlingPieceRequirements();
+    testEnPassantValidity();
+
+    std::cout << "All position validity tests passed.\n";
 }

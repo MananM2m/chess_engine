@@ -23,16 +23,28 @@ development and is not yet capable of playing complete chess games.
 - Piece placement, removal, movement, and occupancy queries.
 - Structural board consistency validation.
 - Compile-time, exhaustive, and randomized differential tests.
+- Chessboard visualization.
+- Position representation and game-state management.
+- Castling rights and en passant state management.
+- Starting position construction.
+- FEN parsing, serialization, and transactional input validation.
+- Chess-specific position validation.
+- Piece count and promotion budget validation.
+- Castling and en passant consistency validation.
+- Exhaustive king separation and position validity testing.
+- Compact 16-bit move representation.
+- Move flag encoding and classification.
+- Exhaustive validation of all 56,448 supported move encodings.
 
 ### In Progress
 
-- Chessboard visualization.
-- Position representation and game-state management.
-- FEN parsing and serialization.
+- Pawn attack generation.
+- Non-sliding and sliding piece attack generation.
+- Square attack and check detection.
+- King-safety position validation.
 
 ### Planned
 
-- Piece attack generation.
 - Pseudo-legal and legal move generation.
 - Reversible move execution.
 - Perft validation.

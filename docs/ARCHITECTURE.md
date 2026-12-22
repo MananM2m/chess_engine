@@ -106,19 +106,40 @@ required to support all six fields of FEN notation.
 
 ### Validation Strategy
 
-Validation is divided into three layers:
+Validation is divided into four layers:
 
 | Layer | Responsibility |
 |---|---|
-| Board | Structural consistency and valid storage operations |
-| Position | Structural game-state consistency, valid castling masks, valid en passant targets, and valid clock values. Full position legality will be validated separately. |
-| Move generation | Legal movement and king-safety requirements |
+| Board consistency | Structural integrity of piece bitboards and storage operations. |
+| Position consistency | Structural integrity of stored game-state components. |
+| Position validity | Chess-specific constraints on piece placement, piece counts, king separation, castling rights, and en passant state. |
+| Move legality | Legal movement, king safety, and rule-compliant game-state transitions. |
 
-Board-level mutation methods use assertions to enforce internal
-preconditions during development.
+The Position class exposes independent isConsistent()
+and isValid() functions.
 
-External inputs such as FEN strings will require explicit validation
-before invoking internal mutation operations.
+Structural validation remains independent of chess-specific
+position validation, permitting intermediate and deliberately
+invalid position construction for testing.
+
+Position validity combines zero-allocation bitboard operations,
+piece-count constraints, promotion-budget calculations, and
+game-state consistency checks.
+
+Validation employs short-circuit evaluation to terminate
+immediately when a constraint fails.
+
+King-safety validation will be integrated after the
+implementation of attack generation.
+
+Complete historical reachability analysis is outside the
+scope of the current validation system.
+
+Board-level mutation methods continue to use assertions
+to enforce internal preconditions during development.
+
+External inputs such as FEN strings are explicitly validated
+before invoking assertion-protected mutation operations.
 
 ### Position Input and Serialization
 
@@ -137,6 +158,21 @@ existing position.
 
 String processing is kept outside performance-critical
 move generation and search operations.
+
+### Compact Move Representation
+
+Chess moves are represented using packed 16-bit integers.
+
+The encoding stores source and destination squares in
+six-bit fields and a four-bit move classification.
+
+This representation reduces memory requirements for
+move lists, search stacks, and future transposition tables.
+
+Move representation is independent of Position and Board.
+
+Movement rules and legality checks remain responsibilities
+of move generation and position management.
 
 ## Performance Engineering Strategy
 
