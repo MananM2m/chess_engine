@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/board.hpp"
+#include "engine/core/attacks.hpp"
 #include <array>
 #include <string>
 #include <string_view>
@@ -39,20 +40,10 @@ namespace chess {
                 validatePromotions(BLACK);
         }
         constexpr bool hasValidKingSeparation() const noexcept {
-            const Bitboard wking = board_.pieces(WHITE, KING);
-            const Bitboard bking = board_.pieces(BLACK, KING);
+            const Bitboard whiteKing = board_.pieces(WHITE, KING);
+            const Bitboard blackKing = board_.pieces(BLACK, KING);
 
-            const Bitboard adjacent =
-                shiftNorth(wking) |
-                shiftSouth(wking) |
-                shiftWest(wking) |
-                shiftEast(wking) |
-                shiftSouthWest(wking) |
-                shiftNorthWest(wking) |
-                shiftSouthEast(wking) |
-                shiftNorthEast(wking);
-
-            return (adjacent & bking) == 0;
+            return (kingAttacks(whiteKing) & blackKing) == EMPTY_BOARD;
         }
 
         constexpr bool hasValidCastlingRights() const noexcept{

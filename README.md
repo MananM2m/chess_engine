@@ -35,11 +35,19 @@ development and is not yet capable of playing complete chess games.
 - Compact 16-bit move representation.
 - Move flag encoding and classification.
 - Exhaustive validation of all 56,448 supported move encodings.
+- Occupancy-independent pawn, knight, and king attack generation.
+- Parallel bulk bitboard attack computation.
+- Alternative direct and composed knight attack algorithms.
+- Alternative direct and grouped king attack algorithms.
+- Compile-time precomputation of 256 attack bitboards using
+  immutable 2 KiB lookup tables.
+- Exhaustive and randomized differential attack verification.
 
 ### In Progress
 
-- Pawn attack generation.
-- Non-sliding and sliding piece attack generation.
+- Occupancy-dependent sliding piece attack generation.
+- Directional ray generation and blocker detection.
+- Sliding attack lookup tables and magic bitboards.
 - Square attack and check detection.
 - King-safety position validation.
 

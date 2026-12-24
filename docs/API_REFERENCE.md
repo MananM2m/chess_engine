@@ -27,6 +27,7 @@ Everything is under namespace "chess"
 - Board Representation and Operations
 - Position Representation
 - Move Representation
+- Attack Generation
 - Implementation Conventions
 
 ---
@@ -1713,6 +1714,289 @@ non-null move encodings are tested.
 Tests cover memory size, encoding, decoding, classification,
 promotion extraction, equality, and null move behavior.
 
+---
+# 16. Attack Generation
+
+Source: `include/engine/core/attacks.hpp`
+
+The attack generation module computes bitboards representing
+the squares controlled by chess pieces.
+
+Non-sliding piece attacks are independent of board occupancy.
+Attack generation does not enforce individual move legality,
+king safety, or destination occupancy restrictions.
+
+## 16.1 Pawn Attacks
+
+| Function | Return Type | Description |
+|---|---|---|
+| `pawnAttacks(Color color, Bitboard pawns)` | `Bitboard` | Computes the combined attacks of all pawns of the specified color. |
+| `pawnAttacks(Color color, Square square)` | `Bitboard` | Retrieves the precomputed attacks of a pawn on the specified square. |
+
+White pawn attacks are generated through northwest and
+northeast shifts.
+
+Black pawn attacks are generated through southwest and
+southeast shifts.
+
+Pawn attack generation excludes forward pawn pushes,
+promotion handling, and en passant move execution.
+
+Bulk attack generation processes arbitrary bitboards
+without iteration or board occupancy information.
+
+The single-square overload requires a valid square and color.
+
+### Reverse Pawn Attacks
+
+Potential pawn attackers of a target square can be identified
+by generating pawn attacks in the opposite color direction.
+
+    pawnAttacks(oppositeColor(attacker), target)
+        & board.pieces(attacker, PAWN)
+
+This relationship supports future square attack detection
+and check detection.
+
+## 16.2 Knight Attacks
+
+| Function | Return Type | Description |
+|---|---|---|
+| `knightAttacksComposed(Bitboard knights)` | `Bitboard` | Generates attacks using composed directional shifts and shared intermediate bitboards. |
+| `knightAttacksDirect(Bitboard knights)` | `Bitboard` | Generates attacks using direct masked bitwise shifts. |
+| `knightAttacks(Bitboard knights)` | `Bitboard` | Production bulk knight attack interface. |
+| `knightAttacks(Square square)` | `Bitboard` | Retrieves the precomputed attacks of a knight on the specified square. |
+
+### Composed Algorithm
+
+The composed algorithm calculates horizontal displacements
+of one and two files.
+
+One-file displacements are shifted two ranks vertically.
+Two-file displacements are shifted one rank vertically.
+
+The resulting bitboards are combined using bitwise OR.
+
+### Direct Algorithm
+
+| Direction | Bit Offset | Excluded Source Files |
+|---|---:|---|
+| NNE | +17 | H |
+| NNW | +15 | A |
+| NEE | +10 | G, H |
+| NWW | +6 | A, B |
+| SEE | -6 | G, H |
+| SWW | -10 | A, B |
+| SSE | -15 | H |
+| SSW | -17 | A |
+
+Source masks prevent horizontal wrapping between
+opposite board edges.
+
+Both algorithms support arbitrary input bitboards and
+require no iteration.
+
+The composed algorithm is currently used for bulk production
+attack generation. Alternative implementations are retained
+for differential testing and future performance research.
+
+### Mathematical Properties
+
+- Knight attacks are symmetric.
+- Knights attack only squares of the opposite square color.
+- A knight attacks at most eight squares.
+- The sum of all 64 single-square attack counts is 336.
+
+## 16.3 King Attacks
+
+| Function | Return Type | Description |
+|---|---|---|
+| `kingAttacksDirect(Bitboard kings)` | `Bitboard` | Generates attacks using all eight directional shifts. |
+| `kingAttacksGrouped(Bitboard kings)` | `Bitboard` | Generates attacks using grouped horizontal and vertical expansion. |
+| `kingAttacks(Bitboard kings)` | `Bitboard` | Production bulk king attack interface. |
+| `kingAttacks(Square square)` | `Bitboard` | Retrieves the precomputed attacks of a king on the specified square. |
+
+### Direct Algorithm
+
+The input bitboard is shifted in all eight directions.
+The resulting bitboards are combined using bitwise OR.
+
+### Grouped Algorithm
+
+Horizontal attacks are calculated first:
+
+    horizontal = shiftEast(kings) | shiftWest(kings)
+
+The horizontal strip is constructed as:
+
+    strip = kings | horizontal
+
+Final attacks are calculated as:
+
+    attacks = horizontal
+            | shiftNorth(strip)
+            | shiftSouth(strip)
+
+This reduces the number of directional shift operations
+from eight to four.
+
+The grouped algorithm is currently used for production
+bulk attack generation.
+
+Bulk king attack generation must not remove all original
+input squares from the resulting bitboard, because one
+input king may attack another input king's square.
+
+### Position Validation Integration
+
+Position::hasValidKingSeparation() uses the king attack
+generation interface to determine whether the two kings
+occupy adjacent squares.
+
+This centralizes king attack logic and avoids duplicated
+implementations.
+
+### Mathematical Properties
+
+| Square Category | Number of Squares | Attacks per Square |
+|---|---:|---:|
+| Corner | 4 | 3 |
+| Non-corner edge | 24 | 5 |
+| Interior | 36 | 8 |
+
+King attacks are symmetric.
+
+The sum of all 64 single-square attack counts is 420.
+
+## 16.4 Compile-Time Attack Lookup Tables
+
+Non-sliding piece attack bitboards depend only on their
+source square and, for pawns, color.
+
+All possible attack configurations are precomputed
+during compilation.
+
+### Type Aliases
+
+| Type | Representation |
+|---|---|
+| `AttackTable` | `std::array<Bitboard, BOARD_SIZE>` |
+| `PawnAttackTable` | `std::array<AttackTable, NUM_COLORS>` |
+
+### Table Generation Functions
+
+| Function | Return Type |
+|---|---|
+| `generatePawnAttackTable()` | `PawnAttackTable` |
+| `generateKnightAttackTable()` | `AttackTable` |
+| `generateKingAttackTable()` | `AttackTable` |
+
+Table generation functions are declared `consteval`,
+requiring compile-time evaluation.
+
+The generators use existing computed attack algorithms
+to populate every supported color-square configuration.
+
+Table generation does not depend on the single-square
+lookup interfaces, avoiding circular initialization
+dependencies.
+
+### Lookup Table Constants
+
+| Constant | Dimensions | Entries | Storage |
+|---|---|---:|---:|
+| `PAWN_ATTACKS` | 2 x 64 | 128 | 1024 bytes |
+| `KNIGHT_ATTACKS` | 64 | 64 | 512 bytes |
+| `KING_ATTACKS` | 64 | 64 | 512 bytes |
+| Total | | 256 | 2048 bytes |
+
+The tables are declared `inline constexpr` and require
+no runtime initialization.
+
+### Lookup Examples
+
+    PAWN_ATTACKS[WHITE][E4]
+    KNIGHT_ATTACKS[E4]
+    KING_ATTACKS[E4]
+
+Single-square attack interfaces use precomputed table
+lookups.
+
+Bulk attack interfaces retain bitwise computation to
+process multiple input pieces simultaneously.
+
+The combined attack tables require 2 KiB of storage.
+
+### Performance Considerations
+
+Lookup tables trade arithmetic computation for memory
+access.
+
+The performance benefit depends on cache behavior,
+instruction scheduling, compiler optimization, and
+representative engine workloads.
+
+Alternative algorithms are retained until benchmarking
+establishes appropriate production choices.
+
+## 16.5 General Implementation Properties
+
+All computed attack functions:
+
+- Support runtime and compile-time evaluation.
+- Are declared constexpr and noexcept.
+- Return attack bitboards by value.
+- Do not modify board or position state.
+- Require no dynamic memory allocation.
+- Support arbitrary input bitboards.
+- Prevent wrapping across board boundaries.
+
+Non-sliding attack generation remains independent of
+Board and Position.
+
+## 16.6 Testing
+
+Source: `tests/test_attacks.cpp`
+
+Attack generation is verified using compile-time
+assertions, exhaustive enumeration, randomized
+differential testing, and mathematical invariants.
+
+Independent coordinate-based reference implementations
+provide expected attack bitboards without using the
+production directional shift algorithms.
+
+| Test Category | Coverage |
+|---|---|
+| Pawn single-square attacks | All 128 color-square configurations |
+| Pawn two-piece attacks | 4032 color-square-pair combinations |
+| Pawn randomized bulk attacks | 20000 color-bitboard combinations |
+| Pawn reverse attack symmetry | 8192 ordered color-square-pair combinations |
+| Knight single-square attacks | All 64 squares |
+| Knight two-piece attacks | 2016 square-pair combinations |
+| Knight randomized bulk attacks | 50000 input bitboards |
+| Knight attack symmetry | 4096 ordered square pairs |
+| King single-square attacks | All 64 squares |
+| King two-piece attacks | 2016 square-pair combinations |
+| King randomized bulk attacks | 50000 input bitboards |
+| King attack symmetry | 4096 ordered square pairs |
+| Attack lookup tables | All 256 precomputed entries |
+| Attack union properties | Randomized bitboard combinations |
+| Boundary conditions | Empty, full, corner, edge, and interior inputs |
+
+Randomized tests use a fixed seed of 42 for
+reproducibility.
+
+Multiple bit densities are generated using combinations
+of randomized bitboards through bitwise AND and OR.
+
+Alternative attack algorithms are compared against
+independent reference implementations.
+
+Runtime checks remain enabled in Release builds.
+
+---
+
 # Implementation Conventions
 
 ## Coordinate System
@@ -1770,6 +2054,7 @@ implementations.
 | `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, fill operations, bit scanning, isolation, extraction, reconstruction, and predicate validation |
 | `tests/test_board.cpp` | Board representation, piece accessors, occupancy, mutation, consistency, copying, exhaustive movement testing, and randomized differential testing. |
 | `tests/test_position.cpp` | Position initialization, game-state access and mutation, castling rights, en passant state, copying, resetting, and state independence. |
+| `tests/test_attacks.cpp` | Non-sliding attack generation, alternative algorithm verification, attack lookup tables, exhaustive boundary testing, randomized differential testing, and mathematical attack properties. |
 
 Runtime visualization is used to verify bitboard display output.
 

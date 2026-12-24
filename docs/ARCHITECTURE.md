@@ -174,6 +174,41 @@ Move representation is independent of Position and Board.
 Movement rules and legality checks remain responsibilities
 of move generation and position management.
 
+### Non-Sliding Piece Attack Generation
+
+The attack module provides occupancy-independent attack
+generation for pawns, knights, and kings.
+
+Attack generation operates independently of the Board and
+Position classes and consumes fundamental bitboard types,
+square identifiers, and directional shift operations.
+
+Single-square and bulk attack interfaces serve different
+computational requirements.
+
+| Interface | Implementation |
+|---|---|
+| Single-square attacks | Compile-time precomputed lookup tables |
+| Bulk attacks | Parallel bitboard operations |
+| Table generation | Existing constexpr computation algorithms |
+| Reference testing | Independent coordinate-based algorithms |
+
+The non-sliding attack tables contain 256 precomputed
+64-bit bitboards, requiring a combined 2 KiB of storage.
+
+Table generation is performed through consteval functions.
+The resulting tables are immutable inline constexpr objects.
+
+Alternative attack algorithms are maintained for correctness
+verification and future performance benchmarking.
+
+Position validation consumes the king attack interface
+rather than independently implementing directional attack
+generation.
+
+The attack module will subsequently provide occupancy-dependent
+sliding piece attacks and square attack detection.
+
 ## Performance Engineering Strategy
 
 The engine prioritizes correctness, modularity, and maintainability
@@ -191,6 +226,16 @@ the portability of default builds.
 Future optimization decisions will be based on profiling,
 representative engine workloads, perft performance, and search
 throughput rather than isolated instruction counts alone.
+
+Non-sliding attack generation provides a foundation for
+evaluating computation-versus-memory-access trade-offs.
+
+Direct shifts, grouped bitboard operations, and precomputed
+lookup tables will be compared using representative workloads,
+multiple compiler configurations, and assembly inspection.
+
+These implementations will also provide reference behavior
+for future FPGA-based attack generation experiments.
 
 ## Planned responsibilities
 
