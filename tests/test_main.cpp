@@ -11,6 +11,7 @@ void runSquareStringTests();
 void runFENTests();
 void runMoveTests();
 void runPositionValidityTests();
+void runAttackTests();
 
 int main() {
     static_assert(
@@ -24,6 +25,7 @@ int main() {
     runFENTests();
     runMoveTests();
     runPositionValidityTests();
+    runAttackTests();
 
     return 0;
 }

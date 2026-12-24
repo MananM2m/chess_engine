@@ -3,8 +3,12 @@
 The project has completed its foundational types, bitboard operations,
 population-count research, and physical board representation.
 
-Development is currently focused on completing board visualization
-and position management.
+Development is currently focused on occupancy-dependent
+sliding piece attack generation.
+
+The foundational board representation, position management,
+move encoding, non-sliding attack generation, and compile-time
+attack lookup tables have been implemented.
 
 ## Foundation and Board Implementation Progress
 
@@ -50,11 +54,26 @@ and position management.
 | Castling rights consistency validation | Complete |
 | En passant state consistency validation | Complete |
 | Exhaustive position validity testing | Complete |
-| Pawn attack generation | Next |
-| Knight attack generation | Planned |
-| King attack generation | Planned |
-| Sliding piece attack generation | Planned |
-| Compile-time attack lookup tables | Planned |
+| Pawn attack generation | Complete |
+| Bulk pawn attack generation | Complete |
+| Reverse pawn attack relationships | Complete |
+| Knight attack generation | Complete |
+| Composed knight attack algorithm | Complete |
+| Direct knight attack algorithm | Complete |
+| King attack generation | Complete |
+| Direct king attack algorithm | Complete |
+| Grouped king attack algorithm | Complete |
+| Compile-time attack lookup tables | Complete |
+| Non-sliding attack differential testing | Complete |
+| Non-sliding attack performance benchmarking | Planned |
+| Sliding piece attack generation | Next |
+| Directional ray generation | Planned |
+| Occupancy-dependent blocker detection | Planned |
+| Rook attack generation | Planned |
+| Bishop attack generation | Planned |
+| Queen attack generation | Planned |
+| Magic bitboards | Planned |
+| Sliding attack lookup tables | Planned |
 | Square attack detection | Planned |
 | Check detection | Planned |
 | King-safety position validation | Planned |
@@ -94,6 +113,19 @@ and position management.
   coordinate-based reference implementations.
 - Defer king-safety validation until attack generation
   is available.
+- Separate attack generation from individual move legality.
+- Use parallel bitboard operations for bulk non-sliding
+  piece attacks.
+- Use compile-time lookup tables for single-square attacks.
+- Generate immutable attack tables through consteval functions.
+- Preserve alternative attack algorithms for differential
+  testing and performance research.
+- Centralize king attack logic within the attack module.
+- Maintain occupancy-independent non-sliding attack interfaces.
+- Evaluate arithmetic computation versus memory lookup costs
+  through future representative benchmarks.
+- Preserve computed attack algorithms as references for
+  future hardware acceleration.
 
 
 | Phase | Milestone | Verification |
