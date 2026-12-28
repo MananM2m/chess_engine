@@ -18,6 +18,8 @@ namespace chess {
     inline constexpr int MATE_SCORE = 30000;
     inline constexpr int INFINITY_SCORE = 32000;
 
+    inline constexpr int NUM_DIRECTIONS = 8;
+
     inline constexpr Bitboard FULL_BOARD = 
     (0xFFFFFFFFFFFFFFFFULL);
     inline constexpr Bitboard EMPTY_BOARD =

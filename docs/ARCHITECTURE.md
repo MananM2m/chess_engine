@@ -10,6 +10,7 @@ independent executables:
 | `chess_engine` | Native engine entry point |
 | `chess_tests` | Compile-time and runtime correctness testing |
 | `chess_benchmarks` | Isolated performance measurements |
+| `generate_magics` | Offline generation and exhaustive validation of magic bitboard multipliers |
 
 ```mermaid
 flowchart TD
@@ -208,6 +209,140 @@ generation.
 
 The attack module will subsequently provide occupancy-dependent
 sliding piece attacks and square attack detection.
+
+### Sliding Piece Attack Generation
+
+The attack module supports occupancy-dependent attack generation
+for rooks, bishops, and queens.
+
+Multiple sliding attack implementations are maintained:
+
+- On-the-fly directional traversal.
+- Precomputed directional ray lookup.
+- Occupancy-indexed attack table lookup.
+- Multiplicative magic hashing infrastructure.
+
+The on-the-fly implementations provide reference behavior for
+differential testing and optimized table generation.
+
+Attack generation remains independent of board mutation,
+individual move legality, and king-safety enforcement.
+
+### Relevant Occupancy Representation
+
+Sliding attacks depend only on occupied squares located along
+the corresponding directional rays.
+
+Terminal ray squares are excluded from relevant occupancy masks
+because their occupancy cannot change the resulting attacks.
+
+For each square, relevant occupancy configurations are mapped
+to compact indices through bitboard expansion and compression.
+
+This reduces the sliding attack precomputation problem from
+2^64 possible full-board occupancies to at most 4096 relevant
+rook configurations and 512 relevant bishop configurations
+per square.
+
+### Sliding Attack Table Architecture
+
+Occupancy-indexed attack tables store precalculated sliding attack
+bitboards using the source square and compressed occupancy index.
+
+The fixed-size implementation allocates:
+
+| Table | Storage |
+|---|---:|
+| Non-sliding attack tables | 2 KiB |
+| Directional ray table | 4 KiB |
+| Relevant occupancy masks | 1 KiB |
+| Rook occupancy attack table | 2048 KiB |
+| Bishop occupancy attack table | 256 KiB |
+
+The fixed-size sliding tables require 2304 KiB.
+
+Variable-sized storage could reduce the sliding attack allocation
+to 841 KiB before metadata and alignment.
+
+Compact storage will be considered after correctness verification
+and performance benchmarking.
+
+Small tables are generated at compile time wherever practical.
+
+Large sliding attack tables may instead be initialized at startup
+to avoid excessive compiler constant evaluation complexity.
+
+### Magic Bitboard Architecture
+
+Magic bitboards replace iterative occupancy compression with
+multiplicative hashing.
+
+Each square has associated metadata containing:
+
+- Relevant occupancy mask.
+- Magic multiplier.
+- Right shift.
+
+The hash result identifies the attack table entry corresponding
+to the supplied occupancy.
+
+Constructive collisions are permitted when multiple occupancies
+produce identical attack results.
+
+Destructive collisions are prohibited.
+
+Magic-indexed attack tables must be populated using the same hash
+function employed during runtime lookups.
+
+### Offline Magic Number Generation
+
+Magic number discovery is separated from the normal engine runtime.
+
+The standalone `generate_magics` development executable searches
+for 128 valid magic multipliers, consisting of 64 rook multipliers
+and 64 bishop multipliers.
+
+The search uses:
+
+- Deterministically seeded pseudorandom generation.
+- Sparse random multiplier candidates.
+- Precomputed reference occupancy configurations.
+- Precomputed reference attack bitboards.
+- Exhaustive collision validation.
+- Bounded search attempts.
+- Early rejection of invalid candidates.
+- Candidate count and elapsed-time measurements.
+
+The executable outputs reusable C++ hexadecimal constants.
+
+The generated constants eliminate the need to rediscover magic
+numbers during ordinary engine initialization.
+
+### Sliding Attack Performance Engineering
+
+The sliding attack implementations enable comparative evaluation
+of several computation and memory-access strategies.
+
+| Implementation | Primary Operations |
+|---|---|
+| On-the-fly traversal | Directional shifts and conditional branching |
+| Ray lookup | Table access, masking, and bit scanning |
+| Occupancy lookup | Iterative bit compression and table access |
+| Magic lookup | Masking, multiplication, shifting, and table access |
+
+Future experiments will investigate:
+
+- Instruction count.
+- Branch prediction.
+- Cache utilization.
+- Table memory requirements.
+- Compiler optimization.
+- Attack generation latency and throughput.
+- Hardware-assisted occupancy compression using PEXT.
+- Potential FPGA implementation of sliding attack generation.
+
+Production implementation selection will follow correctness
+verification and representative benchmarking.
 
 ## Performance Engineering Strategy
 
