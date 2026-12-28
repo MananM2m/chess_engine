@@ -905,38 +905,6 @@ void testKingAttackUnion() {
 
 } // namespace
 
-void runAttackTests() {
-    std::cout << "Chess Engine - Attack Tests\n";
-
-    // Pawn attacks
-    testAllTwoPawnAttacks();
-    testRandomPawnAttacks();
-    testPawnAttackUnion();
-
-    requireAttack(
-        testReversePawnAttacks(),
-        "Reverse pawn attack symmetry failed"
-    );
-
-    std::cout << "All pawn attack tests passed.\n";
-
-    // Knight attacks
-    testAllTwoKnightAttacks();
-    testRandomKnightAttacks();
-    testKnightAttackSymmetry();
-    testKnightAttackUnion();
-
-    std::cout << "All knight attack tests passed.\n";
-
-    // King attacks
-    testAllTwoKingAttacks();
-    testRandomKingAttacks();
-    testKingAttackSymmetry();
-    testKingAttackUnion();
-
-    std::cout << "All king attack tests passed.\n";
-}
-
 static_assert(sizeof(AttackTable) == 512);
 static_assert(sizeof(PawnAttackTable) == 1024);
 
@@ -967,3 +935,552 @@ static_assert(
     testAttackTables(),
     "Attack lookup table validation failed"
 );
+
+namespace {
+
+using namespace chess;
+
+struct RayDirection {
+    Direction direction;
+    int dr;
+    int df;
+};
+
+constexpr RayDirection RAY_DIRECTIONS[] = {
+    {N,   1,  0},
+    {S,  -1,  0},
+    {E,   0,  1},
+    {W,   0, -1},
+    {NE,  1,  1},
+    {NW,  1, -1},
+    {SE, -1,  1},
+    {SW, -1, -1}
+};
+
+
+// Independent coordinate-based ray generation
+
+constexpr Bitboard referenceRayAttacks(
+    Square square,
+    int dr,
+    int df,
+    Bitboard occupied
+) noexcept {
+    Bitboard attacks = EMPTY_BOARD;
+
+    int rank = rankOf(square) + dr;
+    int file = fileOf(square) + df;
+
+    while (rank >= 0 && rank < NUM_RANKS &&
+           file >= 0 && file < NUM_FILES) {
+
+        const Bitboard target =
+            Bitboard{1} << (rank * 8 + file);
+
+        attacks |= target;
+
+        if (target & occupied)
+            break;
+
+        rank += dr;
+        file += df;
+    }
+
+    return attacks;
+}
+
+
+constexpr Bitboard referenceRookAttacks(
+    Square square,
+    Bitboard occupied
+) noexcept {
+    Bitboard attacks = EMPTY_BOARD;
+
+    for (int i = 0; i < 4; ++i) {
+        attacks |= referenceRayAttacks(
+            square,
+            RAY_DIRECTIONS[i].dr,
+            RAY_DIRECTIONS[i].df,
+            occupied
+        );
+    }
+
+    return attacks;
+}
+
+
+constexpr Bitboard referenceBishopAttacks(
+    Square square,
+    Bitboard occupied
+) noexcept {
+    Bitboard attacks = EMPTY_BOARD;
+
+    for (int i = 4; i < 8; ++i) {
+        attacks |= referenceRayAttacks(
+            square,
+            RAY_DIRECTIONS[i].dr,
+            RAY_DIRECTIONS[i].df,
+            occupied
+        );
+    }
+
+    return attacks;
+}
+
+
+constexpr Bitboard referenceQueenAttacks(
+    Square square,
+    Bitboard occupied
+) noexcept {
+    return referenceRookAttacks(square, occupied) |
+           referenceBishopAttacks(square, occupied);
+}
+
+// Unobstructed rays
+
+static_assert(
+    rayAttacks(D4, N, EMPTY_BOARD) ==
+    (squareMask(D5) | squareMask(D6) |
+     squareMask(D7) | squareMask(D8))
+);
+
+static_assert(
+    rayAttacks(D4, NE, EMPTY_BOARD) ==
+    (squareMask(E5) | squareMask(F6) |
+     squareMask(G7) | squareMask(H8))
+);
+
+
+// Blocker inclusion
+
+static_assert(
+    rayAttacks(D4, N, squareMask(D6)) ==
+    (squareMask(D5) | squareMask(D6))
+);
+
+static_assert(
+    rayAttacks(D4, N, squareMask(D5)) ==
+    squareMask(D5)
+);
+
+
+// Nearest blocker takes priority
+
+static_assert(
+    rayAttacks(
+        D4,
+        N,
+        squareMask(D6) | squareMask(D7)
+    ) ==
+    (squareMask(D5) | squareMask(D6))
+);
+
+
+// Board boundaries
+
+static_assert(rayAttacks(H8, NE, EMPTY_BOARD) == EMPTY_BOARD);
+static_assert(rayAttacks(A1, SW, EMPTY_BOARD) == EMPTY_BOARD);
+static_assert(rayAttacks(H4, E, EMPTY_BOARD) == EMPTY_BOARD);
+static_assert(rayAttacks(A4, W, EMPTY_BOARD) == EMPTY_BOARD);
+static_assert(rayAttacks(E8, N, EMPTY_BOARD) == EMPTY_BOARD);
+static_assert(rayAttacks(E1, S, EMPTY_BOARD) == EMPTY_BOARD);
+
+
+// Source occupancy independence
+
+static_assert(
+    rayAttacks(D4, N, squareMask(D4)) ==
+    rayAttacks(D4, N, EMPTY_BOARD)
+);
+
+
+// Unobstructed sliding piece attack counts
+
+static_assert(
+    countBits(rookAttacksOnTheFly(D4, EMPTY_BOARD)) == 14
+);
+
+static_assert(
+    countBits(bishopAttacksOnTheFly(D4, EMPTY_BOARD)) == 13
+);
+
+static_assert(
+    countBits(queenAttacksOnTheFly(D4, EMPTY_BOARD)) == 27
+);
+
+
+// Fully occupied board
+
+static_assert(
+    countBits(rookAttacksOnTheFly(D4, FULL_BOARD)) == 4
+);
+
+static_assert(
+    countBits(bishopAttacksOnTheFly(D4, FULL_BOARD)) == 4
+);
+
+static_assert(
+    countBits(queenAttacksOnTheFly(D4, FULL_BOARD)) == 8
+);
+
+
+// Corner attacks
+
+static_assert(
+    countBits(rookAttacksOnTheFly(A1, EMPTY_BOARD)) == 14
+);
+
+static_assert(
+    countBits(bishopAttacksOnTheFly(A1, EMPTY_BOARD)) == 7
+);
+
+static_assert(
+    countBits(queenAttacksOnTheFly(A1, EMPTY_BOARD)) == 21
+);
+
+constexpr bool testAllDirectionalRays() {
+    for (int s = 0; s < BOARD_SIZE; ++s) {
+        const Square square = static_cast<Square>(s);
+
+        for (const auto& dir : RAY_DIRECTIONS) {
+            const Bitboard expectedEmpty =
+                referenceRayAttacks(
+                    square, dir.dr, dir.df, EMPTY_BOARD
+                );
+
+            const Bitboard expectedFull =
+                referenceRayAttacks(
+                    square, dir.dr, dir.df, FULL_BOARD
+                );
+
+            if (rayAttacks(square, dir.direction, EMPTY_BOARD)
+                != expectedEmpty) {
+                return false;
+            }
+
+            if (rayAttacks(square, dir.direction, FULL_BOARD)
+                != expectedFull) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+static_assert(
+    testAllDirectionalRays(),
+    "Directional ray validation failed"
+);
+
+void testAllRayBlockerConfigurations() {
+    int checked = 0;
+
+    for (int s = 0; s < BOARD_SIZE; ++s) {
+        const Square square = static_cast<Square>(s);
+
+        for (const auto& dir : RAY_DIRECTIONS) {
+            const Bitboard mask =
+                referenceRayAttacks(
+                    square, dir.dr, dir.df, EMPTY_BOARD
+                );
+
+            Bitboard subset = EMPTY_BOARD;
+
+            do {
+                const Bitboard expected =
+                    referenceRayAttacks(
+                        square,
+                        dir.dr,
+                        dir.df,
+                        subset
+                    );
+
+                const Bitboard actual =
+                    rayAttacks(
+                        square,
+                        dir.direction,
+                        subset
+                    );
+
+                requireAttack(
+                    actual == expected,
+                    "Exhaustive ray blocker validation failed"
+                );
+
+                ++checked;
+
+                subset = (subset - mask) & mask;
+
+            } while (subset != EMPTY_BOARD);
+        }
+    }
+
+    std::cout << "  Ray blocker configurations checked: "
+              << checked << '\n';
+}
+
+void verifySlidingAttacks(
+    Square square,
+    Bitboard occupied
+) {
+    const Bitboard rook =
+        referenceRookAttacks(square, occupied);
+
+    const Bitboard bishop =
+        referenceBishopAttacks(square, occupied);
+
+    const Bitboard queen = rook | bishop;
+
+    // Baseline algorithms
+
+    requireAttack(
+        rookAttacksOnTheFly(square, occupied) == rook,
+        "Baseline rook attack mismatch"
+    );
+
+    requireAttack(
+        bishopAttacksOnTheFly(square, occupied) == bishop,
+        "Baseline bishop attack mismatch"
+    );
+
+    requireAttack(
+        queenAttacksOnTheFly(square, occupied) == queen,
+        "Baseline queen attack mismatch"
+    );
+
+    // Production APIs
+
+    requireAttack(
+        rookAttacks(square, occupied) == rook,
+        "Production rook attack mismatch"
+    );
+
+    requireAttack(
+        bishopAttacks(square, occupied) == bishop,
+        "Production bishop attack mismatch"
+    );
+
+    requireAttack(
+        queenAttacks(square, occupied) == queen,
+        "Production queen attack mismatch"
+    );
+
+    requireAttack(
+    rookAttacksRayLookup(square, occupied) == rook,
+    "Ray lookup rook attack mismatch"
+);
+
+requireAttack(
+    bishopAttacksRayLookup(square, occupied) == bishop,
+    "Ray lookup bishop attack mismatch"
+);
+
+requireAttack(
+    rookAttacksOccupancyLookup(square, occupied) == rook,
+    "Occupancy lookup rook attack mismatch"
+);
+
+requireAttack(
+    bishopAttacksOccupancyLookup(square, occupied) == bishop,
+    "Occupancy lookup bishop attack mismatch"
+);
+}
+
+
+// Every possible single-blocker configuration
+
+void testAllSingleBlockerConfigurations() {
+    for (int s = 0; s < BOARD_SIZE; ++s) {
+        const Square source = static_cast<Square>(s);
+
+        for (int b = 0; b < BOARD_SIZE; ++b) {
+            const Bitboard occupied =
+                Bitboard{1} << b;
+
+            verifySlidingAttacks(source, occupied);
+        }
+    }
+}
+
+
+// Randomized occupancies
+
+void testRandomSlidingAttacks() {
+    constexpr int ITERATIONS = 10000;
+
+    std::mt19937_64 rng(42);
+
+    for (int i = 0; i < ITERATIONS; ++i) {
+        const Square square =
+            static_cast<Square>(rng() % BOARD_SIZE);
+
+        const Bitboard a = rng();
+        const Bitboard b = rng();
+        const Bitboard c = rng();
+
+        // Medium density
+        verifySlidingAttacks(square, a);
+
+        // Sparse occupancies
+        verifySlidingAttacks(square, a & b);
+        verifySlidingAttacks(square, a & b & c);
+
+        // Dense occupancies
+        verifySlidingAttacks(square, a | b);
+        verifySlidingAttacks(square, a | b | c);
+    }
+}
+
+void testSlidingAttackProperties() {
+    constexpr int ITERATIONS = 10000;
+
+    std::mt19937_64 rng(42);
+
+    for (int i = 0; i < ITERATIONS; ++i) {
+        const Square source =
+            static_cast<Square>(rng() % BOARD_SIZE);
+
+        const Square target =
+            static_cast<Square>(rng() % BOARD_SIZE);
+
+        const Bitboard occupied = rng();
+        const Bitboard additional = rng();
+
+        const Bitboard rook =
+            rookAttacks(source, occupied);
+
+        const Bitboard bishop =
+            bishopAttacks(source, occupied);
+
+        const Bitboard queen =
+            queenAttacks(source, occupied);
+
+        // Queen decomposition
+
+        requireAttack(
+            queen == (rook | bishop),
+            "Queen decomposition failed"
+        );
+
+        // Source square must not be attacked
+
+        requireAttack(
+            (queen & squareMask(source)) == EMPTY_BOARD,
+            "Sliding piece attacks its source square"
+        );
+
+        // Rook and bishop attacks do not intersect
+
+        requireAttack(
+            (rook & bishop) == EMPTY_BOARD,
+            "Rook and bishop attacks overlap"
+        );
+
+        // Source occupancy independence
+
+        requireAttack(
+            queen == queenAttacks(
+                source,
+                occupied ^ squareMask(source)
+            ),
+            "Source occupancy independence failed"
+        );
+
+        // Occupancy monotonicity
+
+        const Bitboard moreOccupied =
+            occupied | additional;
+
+        requireAttack(
+            (rookAttacks(source, moreOccupied) & ~rook)
+                == EMPTY_BOARD,
+            "Rook occupancy monotonicity failed"
+        );
+
+        requireAttack(
+            (bishopAttacks(source, moreOccupied) & ~bishop)
+                == EMPTY_BOARD,
+            "Bishop occupancy monotonicity failed"
+        );
+
+        // Attack symmetry
+
+        requireAttack(
+            getBit(rook, target) ==
+            getBit(rookAttacks(target, occupied), source),
+            "Rook attack symmetry failed"
+        );
+
+        requireAttack(
+            getBit(bishop, target) ==
+            getBit(bishopAttacks(target, occupied), source),
+            "Bishop attack symmetry failed"
+        );
+    }
+}
+
+} // namespace
+
+static_assert(sizeof(RayTable) == 4096);
+
+static_assert(countBits(rookOccupancyMask(A1)) == 12);
+static_assert(countBits(rookOccupancyMask(D4)) == 10);
+static_assert(countBits(rookOccupancyMask(H8)) == 12);
+
+static_assert(countBits(bishopOccupancyMask(A1)) == 6);
+static_assert(countBits(bishopOccupancyMask(B1)) == 5);
+static_assert(countBits(bishopOccupancyMask(D4)) == 9);
+
+static_assert(
+    relevantRay(D4, N) ==
+    (squareMask(D5) | squareMask(D6) | squareMask(D7))
+);
+
+static_assert(
+    relevantRay(D4, S) ==
+    (squareMask(D3) | squareMask(D2))
+);
+
+static_assert(relevantRay(H8, NE) == EMPTY_BOARD);
+
+void runAttackTests() {
+    std::cout << "Chess Engine - Attack Tests\n";
+
+    // Pawn attacks
+    testAllTwoPawnAttacks();
+    testRandomPawnAttacks();
+    testPawnAttackUnion();
+
+    requireAttack(
+        testReversePawnAttacks(),
+        "Reverse pawn attack symmetry failed"
+    );
+
+    std::cout << "All pawn attack tests passed.\n";
+
+    // Knight attacks
+    testAllTwoKnightAttacks();
+    testRandomKnightAttacks();
+    testKnightAttackSymmetry();
+    testKnightAttackUnion();
+
+    std::cout << "All knight attack tests passed.\n";
+
+    // King attacks
+    testAllTwoKingAttacks();
+    testRandomKingAttacks();
+    testKingAttackSymmetry();
+    testKingAttackUnion();
+
+    std::cout << "All king attack tests passed.\n";
+
+    // Sliding piece attacks
+
+    testAllRayBlockerConfigurations();
+    testAllSingleBlockerConfigurations();
+    testRandomSlidingAttacks();
+    testSlidingAttackProperties();
+
+    std::cout << "All sliding attack tests passed.\n";
+}

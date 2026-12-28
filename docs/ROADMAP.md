@@ -14,38 +14,75 @@ attack lookup tables have been implemented.
 
 | Milestone | Status |
 |---|---|
+| **Project Infrastructure** | |
 | Repository initialization and build structure | Complete |
-| Fundamental types and enumerations | Complete |
-| Board constants and masks | Complete |
-| Bitboard manipulation | Complete |
-| Directional shifts and fills | Complete |
-| Bit scanning and iteration | Complete |
-| Population-count algorithms | Complete |
-| Population-count benchmarking | Complete |
-| Compiler and assembly analysis | Complete |
-| Board representation | Complete |
-| Board queries and accessors | Complete |
-| Board mutation | Complete |
-| Structural consistency checking | Complete |
-| Exhaustive board testing | Complete |
+| CMake build configuration | Complete |
+| Debug and Release build presets | Complete |
+| Unit testing infrastructure | Complete |
+| Benchmarking infrastructure | Complete |
 | Build and CI maintenance | In progress |
-| Board visualization | Complete |
-| Position representation | Complete |
+| **Core Types and Constants** | |
+| Fundamental types and enumerations | Complete |
+| Piece and color representations | Complete |
+| Square and direction representations | Complete |
+| Square coordinate conversion | Complete |
+| Board constants and masks | Complete |
+| Compile-time mask generation | Complete |
+| **Bitboard Operations** | |
+| Individual bit manipulation | Complete |
+| Bitboard predicates | Complete |
+| Directional shifts | Complete |
+| Generic directional shifting | Complete |
+| Directional fills | Complete |
+| Least significant bit isolation | Complete |
+| Least and most significant bit scanning | Complete |
+| Bit extraction and removal | Complete |
+| Efficient set-bit iteration | Complete |
+| Bitboard visualization | Complete |
+| Exhaustive and randomized bitboard testing | Complete |
+| **Population Count Research** | |
+| Naive population-count algorithm | Complete |
+| Brian Kernighan population-count algorithm | Complete |
+| SWAR population-count algorithm | Complete |
+| Standard library population-count integration | Complete |
+| Population-count differential testing | Complete |
+| Population-count performance benchmarking | Complete |
+| Compiler optimization analysis | Complete |
+| Assembly and instruction analysis | Complete |
+| SIMD and vectorization analysis | Complete |
+| **Board Representation** | |
+| Twelve-bitboard board representation | Complete |
+| Piece queries and accessors | Complete |
+| Color and piece-type occupancy queries | Complete |
+| Combined occupancy queries | Complete |
+| Square occupancy queries | Complete |
+| Piece counting and king lookup | Complete |
+| Piece placement and removal | Complete |
+| Physical piece movement | Complete |
+| Structural board consistency validation | Complete |
+| Board copying and state independence | Complete |
+| Exhaustive board testing | Complete |
+| Randomized board differential testing | Complete |
+| Chessboard visualization | Complete |
+| **Position Representation** | |
+| Position class and board ownership | Complete |
 | Side-to-move management | Complete |
 | Halfmove and fullmove clocks | Complete |
-| Castling rights representation and manipulation | Complete |
-| En passant state representation and manipulation | Complete |
+| Castling rights representation | Complete |
+| Castling rights manipulation | Complete |
+| En passant state representation | Complete |
+| En passant state manipulation | Complete |
 | Structural position consistency checking | Complete |
 | Starting position initialization | Complete |
 | Starting position factory | Complete |
-| Square coordinate conversion | Complete |
+| Position copying and state independence | Complete |
+| **FEN Support** | |
 | FEN parsing | Complete |
 | FEN serialization | Complete |
-| FEN round-trip and malformed input testing | Complete |
-| Move representation | Complete |
-| Move flag encoding | Complete |
-| Exhaustive move encoding tests | Complete |
-| Chess-specific position validation | Complete |
+| Transactional FEN parsing | Complete |
+| FEN round-trip testing | Complete |
+| Malformed FEN input testing | Complete |
+| **Chess Position Validation** | |
 | King count validation | Complete |
 | Pawn placement validation | Complete |
 | Piece count validation | Complete |
@@ -54,33 +91,142 @@ attack lookup tables have been implemented.
 | Castling rights consistency validation | Complete |
 | En passant state consistency validation | Complete |
 | Exhaustive position validity testing | Complete |
+| King-safety position validation | Planned |
+| **Move Representation** | |
+| Compact 16-bit move representation | Complete |
+| Source and destination square encoding | Complete |
+| Move flag encoding | Complete |
+| Promotion piece encoding | Complete |
+| Move classification | Complete |
+| Move equality comparison | Complete |
+| Move encoding validation | Complete |
+| Exhaustive move encoding tests | Complete |
+| **Non-Sliding Attack Generation** | |
 | Pawn attack generation | Complete |
 | Bulk pawn attack generation | Complete |
+| Single-square pawn attack generation | Complete |
 | Reverse pawn attack relationships | Complete |
-| Knight attack generation | Complete |
 | Composed knight attack algorithm | Complete |
 | Direct knight attack algorithm | Complete |
-| King attack generation | Complete |
+| Bulk knight attack generation | Complete |
+| Single-square knight attack generation | Complete |
 | Direct king attack algorithm | Complete |
 | Grouped king attack algorithm | Complete |
-| Compile-time attack lookup tables | Complete |
+| Bulk king attack generation | Complete |
+| Single-square king attack generation | Complete |
+| Compile-time pawn attack tables | Complete |
+| Compile-time knight attack tables | Complete |
+| Compile-time king attack tables | Complete |
 | Non-sliding attack differential testing | Complete |
 | Non-sliding attack performance benchmarking | Planned |
-| Sliding piece attack generation | Next |
-| Directional ray generation | Planned |
-| Occupancy-dependent blocker detection | Planned |
-| Rook attack generation | Planned |
-| Bishop attack generation | Planned |
-| Queen attack generation | Planned |
-| Magic bitboards | Planned |
-| Sliding attack lookup tables | Planned |
+| **Sliding Attack Generation — On-the-Fly** | |
+| Directional ray traversal | Complete |
+| Occupancy-dependent blocker detection | Complete |
+| On-the-fly rook attack generation | Complete |
+| On-the-fly bishop attack generation | Complete |
+| On-the-fly queen attack generation | Complete |
+| **Sliding Attack Generation — Ray Lookup** | |
+| Direction-to-index mapping | Complete |
+| Positive and negative direction classification | Complete |
+| Compile-time directional ray generation | Complete |
+| Precomputed directional ray tables | Complete |
+| Nearest-blocker detection using bit scans | Complete |
+| Directional ray lookup attacks | Complete |
+| Rook ray lookup attacks | Complete |
+| Bishop ray lookup attacks | Complete |
+| **Sliding Attack Generation — Occupancy Lookup** | |
+| Relevant directional ray generation | Complete |
+| Terminal ray square exclusion | Complete |
+| Rook relevant occupancy mask generation | Complete |
+| Bishop relevant occupancy mask generation | Complete |
+| Compile-time rook occupancy mask tables | Complete |
+| Compile-time bishop occupancy mask tables | Complete |
+| Occupancy configuration counting | Complete |
+| Compact occupancy index expansion | Complete |
+| Relevant occupancy compression | Complete |
+| Fixed-size rook attack table generation | Complete |
+| Fixed-size bishop attack table generation | Complete |
+| Rook occupancy-indexed attack lookup | Complete |
+| Bishop occupancy-indexed attack lookup | Complete |
+| **Magic Bitboards — Metadata and Hashing** | |
+| Magic metadata representation | Complete |
+| Magic metadata table representation | Complete |
+| Magic shift calculation | Complete |
+| Multiplicative occupancy hashing | Complete |
+| Rook magic metadata generation | Complete |
+| Bishop magic metadata generation | Complete |
+| **Magic Bitboards — Number Generation** | |
+| Deterministic pseudorandom number generation | Complete |
+| Sparse random magic candidate generation | Complete |
+| Magic search data representation | Complete |
+| Reference occupancy configuration preparation | Complete |
+| Reference sliding attack preparation | Complete |
+| Constructive collision detection | Integrated into validator |
+| Destructive collision detection | Complete |
+| Exhaustive candidate validation | Complete |
+| Bounded randomized magic number search | Complete |
+| Search result representation | Complete |
+| Candidate attempt counting | Complete |
+| Magic search execution time measurement | Complete |
+| Complete rook magic generation | Standalone validated |
+| Complete bishop magic generation | Standalone validated |
+| Hexadecimal constant formatting | Complete |
+| Standalone magic generation executable | Implemented |
+| Generated magic header output | Implemented |
+| Generator integration with engine build | Pending verification |
+| Generated magic constant integration | In progress |
+| **Magic Bitboards — Attack Lookup** | |
+| Rook magic-indexed attack table generation | Next |
+| Bishop magic-indexed attack table generation | Planned |
+| Rook magic attack lookup | Planned |
+| Bishop magic attack lookup | Planned |
+| Queen magic attack generation | Planned |
+| Exhaustive magic attack differential testing | Planned |
+| Compact sliding attack table storage | Planned |
+| **Attack Generation Performance Research** | |
+| Exhaustive sliding attack algorithm comparison | Pending final verification |
+| Randomized sliding attack differential testing | Pending final verification |
+| On-the-fly attack benchmarking | Planned |
+| Ray lookup attack benchmarking | Planned |
+| Occupancy lookup attack benchmarking | Planned |
+| Magic lookup attack benchmarking | Planned |
+| Attack table memory analysis | Initial analysis complete |
+| Cache locality and memory access analysis | Planned |
+| Compiler and assembly analysis | Planned |
+| Hardware-assisted occupancy compression (PEXT) | Planned |
+| Production attack algorithm selection | Planned |
+| **Attack Detection and King Safety** | |
 | Square attack detection | Planned |
+| Attacking piece identification | Planned |
 | Check detection | Planned |
+| Double-check detection | Planned |
+| Pin detection | Planned |
+| Discovered attack detection | Planned |
+| Check evasion masks | Planned |
 | King-safety position validation | Planned |
-| Move representation | Planned |
-| Automatic game-state transitions | Planned |
-| Pseudo-legal move generation | Planned |
+| **Move Execution and Generation** | |
+| Pseudo-legal pawn move generation | Planned |
+| Pseudo-legal knight move generation | Planned |
+| Pseudo-legal bishop move generation | Planned |
+| Pseudo-legal rook move generation | Planned |
+| Pseudo-legal queen move generation | Planned |
+| Pseudo-legal king move generation | Planned |
+| Castling move generation | Planned |
+| En passant move generation | Planned |
+| Promotion move generation | Planned |
+| Compact move-list representation | Planned |
+| Move execution | Planned |
+| Move reversal and undo state | Planned |
+| Automatic castling rights transitions | Planned |
+| Automatic en passant state transitions | Planned |
+| Automatic move clock transitions | Planned |
+| Legal move filtering | Planned |
 | Legal move generation | Planned |
+| Checkmate detection | Planned |
+| Stalemate detection | Planned |
+| Perft implementation | Planned |
+| Published perft position validation | Planned |
+| Move generation performance benchmarking | Planned |
 
 ## Current Engineering Decisions
 
@@ -126,6 +272,27 @@ attack lookup tables have been implemented.
   through future representative benchmarks.
 - Preserve computed attack algorithms as references for
   future hardware acceleration.
+- Preserve on-the-fly sliding attack algorithms as reference implementations.
+- Include the first blocker in sliding attack bitboards.
+- Separate occupancy-dependent attacks from individual move legality.
+- Precompute unobstructed directional rays.
+- Use bit scanning to identify nearest ray blockers.
+- Exclude terminal ray squares from relevant occupancy masks.
+- Enumerate relevant occupancy configurations using compact indices.
+- Retain inverse occupancy expansion and compression operations.
+- Initially use fixed-size sliding attack tables for implementation simplicity.
+- Permit startup initialization of large attack tables when compiler
+  constant evaluation limits are exceeded.
+- Use unsigned multiplicative hashing for magic bitboard indexing.
+- Permit constructive hash collisions while rejecting destructive collisions.
+- Separate magic number discovery from the engine runtime.
+- Use deterministic random seeds for reproducible magic number searches.
+- Precompute invariant search data before evaluating candidate multipliers.
+- Validate magic numbers exhaustively across relevant occupancy configurations.
+- Defer compact storage and advanced search optimizations until
+  correctness has been established.
+- Benchmark all sliding attack implementations before selecting
+  production algorithms.
 
 
 | Phase | Milestone | Verification |

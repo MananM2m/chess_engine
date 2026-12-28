@@ -1,0 +1,3 @@
+add_executable(generate_magics generate_magics.cpp)
+
+target_link_libraries(generate_magics PRIVATE chess_core)

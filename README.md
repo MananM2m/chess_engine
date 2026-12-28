@@ -42,13 +42,29 @@ development and is not yet capable of playing complete chess games.
 - Compile-time precomputation of 256 attack bitboards using
   immutable 2 KiB lookup tables.
 - Exhaustive and randomized differential attack verification.
+- Occupancy-dependent rook, bishop, and queen attack generation.
+- On-the-fly directional ray traversal.
+- Compile-time precomputation of 512 directional rays.
+- Nearest-blocker detection using bit scanning.
+- Sliding attack generation through ray lookup tables.
+- Relevant rook and bishop occupancy masks.
+- Occupancy subset enumeration, expansion, and compression.
+- Precomputation of 107,648 relevant sliding attack configurations.
+- Fixed-size occupancy-indexed sliding attack tables.
+- Multiplicative magic bitboard hashing.
+- Constructive and destructive hash collision detection.
+- Deterministically seeded randomized magic number generation.
+- Standalone magic generation executable.
 
 ### In Progress
 
-- Occupancy-dependent sliding piece attack generation.
-- Directional ray generation and blocker detection.
-- Sliding attack lookup tables and magic bitboards.
-- Square attack and check detection.
+- Magic multiplier integration.
+- Magic-indexed sliding attack table generation.
+- Optimized magic attack lookup.
+- Sliding attack correctness verification.
+- Sliding attack performance benchmarking.
+- Square attack detection.
+- Check and pin detection.
 - King-safety position validation.
 
 ### Planned
@@ -114,6 +130,24 @@ cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
 ```
+### Magic Number Generation
+
+The project includes a standalone development executable for
+discovering valid rook and bishop magic bitboard multipliers.
+
+```sh
+cmake --preset release
+cmake --build --preset release --target generate_magics
+```
+
+The generator uses deterministic randomized search and exhaustive
+collision validation to produce 128 reusable magic constants.
+
+Generated constants are formatted as C++ hexadecimal arrays for
+integration into the engine.
+
+Magic number searching is performed independently of normal engine
+execution.
 
 ## Repository layout
 
@@ -128,3 +162,4 @@ ctest --preset debug
 | `scripts/` | Reserved for development automation |
 | `docs/` | Design and development milestones |
 | `.github/workflows/` | Continuous integration |
+| `tools/` | Offline development utilities and magic number generation |
