@@ -431,43 +431,57 @@ constexpr int occupancyConfigurationCount(
     return 1 << bits;
 }
 
-constexpr RookAttackTable generateRookAttackTable() noexcept{
-    RookAttackTable table{};
-    int occCount;
-
-    for(int i = 0; i < BOARD_SIZE; i++){
+constexpr void generateRookAttackTable(
+    RookAttackTable& table
+) noexcept {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
         const Square square = static_cast<Square>(i);
-        const Bitboard occupancyMask = rookOccupancyMask(square);
-        occCount = occupancyConfigurationCount(occupancyMask);
-        for(int j = 0; j < occCount; j++){
-            table[i][j] = rookAttacksOnTheFly(static_cast<Square>(i),occupancyFromIndex(j,occupancyMask));
+        const Bitboard mask = ROOK_OCCUPANCY_MASKS[i];
+        const int occCount = occupancyConfigurationCount(mask);
+
+        for (int j = 0; j < occCount; ++j) {
+            table[i][j] = rookAttacksOnTheFly(
+                square,
+                occupancyFromIndex(j, mask)
+            );
         }
     }
-
-    return table;
 }
 
-constexpr BishopAttackTable generateBishopAttackTable() noexcept{
-    BishopAttackTable table{};
-    int occCount;
-
-    for(int i = 0; i < BOARD_SIZE; i++){
+constexpr void generateBishopAttackTable(
+    BishopAttackTable& table
+) noexcept {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
         const Square square = static_cast<Square>(i);
-        const Bitboard occupancyMask = bishopOccupancyMask(square);
-        occCount = occupancyConfigurationCount(occupancyMask);
-        for(int j = 0; j < occCount; j++){
-            table[i][j] = bishopAttacksOnTheFly(static_cast<Square>(i),occupancyFromIndex(j,occupancyMask));
+        const Bitboard mask = BISHOP_OCCUPANCY_MASKS[i];
+        const int occCount = occupancyConfigurationCount(mask);
+
+        for (int j = 0; j < occCount; ++j) {
+            table[i][j] = bishopAttacksOnTheFly(
+                square,
+                occupancyFromIndex(j, mask)
+            );
         }
     }
-
-    return table;
 }
 
-inline const RookAttackTable ROOK_ATTACKS =
-    generateRookAttackTable();
+struct SlidingAttackTables {
+    RookAttackTable rook{};
+    BishopAttackTable bishop{};
 
-inline const BishopAttackTable BISHOP_ATTACKS =
-    generateBishopAttackTable();
+    SlidingAttackTables() noexcept {
+        generateRookAttackTable(rook);
+        generateBishopAttackTable(bishop);
+    }
+};
+
+inline const SlidingAttackTables SLIDING_ATTACKS{};
+
+inline const RookAttackTable& ROOK_ATTACKS =
+    SLIDING_ATTACKS.rook;
+
+inline const BishopAttackTable& BISHOP_ATTACKS =
+    SLIDING_ATTACKS.bishop;
 
 inline Bitboard rookAttacksOccupancyLookup(
     Square square,
