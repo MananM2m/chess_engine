@@ -1265,6 +1265,26 @@ void verifySlidingAttacks(
         queenAttacks(square, occupied) == queen,
         "Production queen attack mismatch"
     );
+
+    requireAttack(
+    rookAttacksRayLookup(square, occupied) == rook,
+    "Ray lookup rook attack mismatch"
+);
+
+requireAttack(
+    bishopAttacksRayLookup(square, occupied) == bishop,
+    "Ray lookup bishop attack mismatch"
+);
+
+requireAttack(
+    rookAttacksOccupancyLookup(square, occupied) == rook,
+    "Occupancy lookup rook attack mismatch"
+);
+
+requireAttack(
+    bishopAttacksOccupancyLookup(square, occupied) == bishop,
+    "Occupancy lookup bishop attack mismatch"
+);
 }
 
 

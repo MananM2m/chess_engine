@@ -31,7 +31,7 @@ add_library(chess_core STATIC
 target_include_directories(chess_core PUBLIC include)
 target_compile_features(chess_core PUBLIC cxx_std_20)
 chess_enable_warnings(chess_core)
-add_subdirectory(include/tools)
+add_subdirectory(tools)
 
 add_executable(chess_engine src/main.cpp)
 target_link_libraries(chess_engine PRIVATE chess_core)

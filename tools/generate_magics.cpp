@@ -67,7 +67,6 @@ bool isValidMagic(
     const MagicSearchData& data
 ) noexcept{
     MagicEntry entry = {data.mask, candidate, data.shift};
-    int c = data.configurationCount;
     std::array<Bitboard,MAX_ROOK_CONFIGURATIONS> scratchTable{};
 
     for(int i = 0; i < data.configurationCount; i++){
@@ -92,7 +91,7 @@ MagicSearchResult findMagic(
     for(std::uint64_t i = 0; i < maxAttempts; i++){
         const Bitboard magic = randomSparseBitboard(rng);
         if(isValidMagic(magic,data)){
-            return MagicSearchResult{magic,i,true};
+            return MagicSearchResult{magic,i+1,true};
         }
     }
     return MagicSearchResult{EMPTY_BOARD,maxAttempts,false};

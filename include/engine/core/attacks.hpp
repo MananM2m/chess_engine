@@ -469,18 +469,26 @@ inline const RookAttackTable ROOK_ATTACKS =
 inline const BishopAttackTable BISHOP_ATTACKS =
     generateBishopAttackTable();
 
-constexpr Bitboard rookAttacksOccupancyLookup(
+inline Bitboard rookAttacksOccupancyLookup(
     Square square,
     Bitboard occupied
-) noexcept{
-    return ROOK_ATTACKS[square][ROOK_OCCUPANCY_MASKS[square]];
+) noexcept {
+    assert(isValidSquare(square));
+
+    return ROOK_ATTACKS[square][
+        occupancyIndex(occupied, ROOK_OCCUPANCY_MASKS[square])
+    ];
 }
 
-constexpr Bitboard bishopAttacksOccupancyLookup(
+inline Bitboard bishopAttacksOccupancyLookup(
     Square square,
     Bitboard occupied
-) noexcept{
-    return BISHOP_ATTACKS[square][BISHOP_OCCUPANCY_MASKS[square]];
+) noexcept {
+    assert(isValidSquare(square));
+
+    return BISHOP_ATTACKS[square][
+        occupancyIndex(occupied, BISHOP_OCCUPANCY_MASKS[square])
+    ];
 }
 
 constexpr int magicShift(Bitboard mask) noexcept{
