@@ -28,6 +28,7 @@ Everything is under namespace "chess"
 - Position Representation
 - Move Representation
 - Attack Generation
+- Sliding Piece Attack Generation
 - Implementation Conventions
 
 ---
@@ -1996,6 +1997,372 @@ independent reference implementations.
 Runtime checks remain enabled in Release builds.
 
 ---
+
+# 17. Sliding Piece Attack Generation
+
+Source: `include/engine/core/attacks.hpp`
+
+Sliding piece attacks depend on both the source square and board occupancy.
+
+Unlike non-sliding pieces, rooks, bishops, and queens cannot attack squares
+beyond intervening pieces.
+
+Sliding attack generation includes:
+
+- The first occupied square along each ray.
+- All unobstructed squares preceding the first occupied square.
+
+The source square is excluded from the resulting attack bitboard.
+
+Friendly piece filtering and individual move legality are handled separately
+during move generation.
+
+## 17.1 Direction Utilities
+
+| Function | Description |
+|---|---|
+| `directionIndex(Direction direction)` | Maps a direction to its corresponding ray table index. |
+| `isPositiveDirection(Direction direction)` | Determines whether square indices increase along a direction. |
+
+`ALL_RAY_DIRECTIONS` defines the ordering of the eight supported ray directions.
+
+| Direction | Index | Square Offset |
+|---|---:|---:|
+| N | 0 | +8 |
+| S | 1 | -8 |
+| E | 2 | +1 |
+| W | 3 | -1 |
+| NE | 4 | +9 |
+| NW | 5 | +7 |
+| SE | 6 | -7 |
+| SW | 7 | -9 |
+
+## 17.2 On-the-Fly Attack Generation
+
+| Function | Return Type |
+|---|---|
+| `rayAttacks(Square, Direction, Bitboard)` | `Bitboard` |
+| `rookAttacksOnTheFly(Square, Bitboard)` | `Bitboard` |
+| `bishopAttacksOnTheFly(Square, Bitboard)` | `Bitboard` |
+| `queenAttacksOnTheFly(Square, Bitboard)` | `Bitboard` |
+
+The on-the-fly algorithms construct attack bitboards through directional
+traversal and terminate each ray at the first occupied square or board edge.
+
+Rook attacks combine the four orthogonal directions.
+
+Bishop attacks combine the four diagonal directions.
+
+Queen attacks combine rook and bishop attacks.
+
+These implementations provide reference behavior for optimized sliding
+attack algorithms and magic number validation.
+
+## 17.3 Precomputed Directional Rays
+
+### Type Alias
+
+```cpp
+using RayTable = std::array<AttackTable, NUM_DIRECTIONS>;
+```
+
+### Functions
+
+| Function | Description |
+|---|---|
+| `generateRayTable()` | Generates all unobstructed directional rays at compile time. |
+| `getRay(Square, Direction)` | Retrieves a precomputed directional ray. |
+
+### Constants
+
+| Constant | Dimensions | Storage |
+|---|---|---:|
+| `RAYS` | 8 × 64 | 4096 bytes |
+
+Each precomputed ray excludes its source square and includes all squares
+extending toward the corresponding board boundary.
+
+## 17.4 Ray Lookup Attacks
+
+| Function | Description |
+|---|---|
+| `rayAttacksLookup(Square, Direction, Bitboard)` | Computes a directional attack using precomputed rays and blocker detection. |
+| `rookAttacksRayLookup(Square, Bitboard)` | Combines four orthogonal ray lookups. |
+| `bishopAttacksRayLookup(Square, Bitboard)` | Combines four diagonal ray lookups. |
+
+Relevant blockers are identified by intersecting the precomputed ray
+with board occupancy.
+
+For positive directions, the nearest blocker corresponds to the
+least significant set bit.
+
+For negative directions, the nearest blocker corresponds to the
+most significant set bit.
+
+Squares beyond the nearest blocker are removed using XOR with the
+blocker's corresponding directional ray.
+
+## 17.5 Relevant Occupancy Masks
+
+| Function | Description |
+|---|---|
+| `relevantRay(Square, Direction)` | Returns a directional ray excluding its terminal square. |
+| `rookOccupancyMask(Square)` | Returns the relevant blocker squares for a rook. |
+| `bishopOccupancyMask(Square)` | Returns the relevant blocker squares for a bishop. |
+| `generateRookOccupancyMasks()` | Generates all rook occupancy masks. |
+| `generateBishopOccupancyMasks()` | Generates all bishop occupancy masks. |
+
+Terminal ray squares are excluded because their occupancy does not
+change the resulting attack bitboard.
+
+### Precomputed Masks
+
+| Constant | Entries | Storage |
+|---|---:|---:|
+| `ROOK_OCCUPANCY_MASKS` | 64 | 512 bytes |
+| `BISHOP_OCCUPANCY_MASKS` | 64 | 512 bytes |
+
+### Relevant Occupancy Properties
+
+| Property | Rook | Bishop |
+|---|---:|---:|
+| Minimum relevant bits | 10 | 5 |
+| Maximum relevant bits | 12 | 9 |
+| Maximum configurations per square | 4096 | 512 |
+| Total configurations across all squares | 102400 | 5248 |
+
+## 17.6 Occupancy Subset Indexing
+
+| Function | Description |
+|---|---|
+| `occupancyFromIndex(Bitboard index, Bitboard mask)` | Expands a compact index into the corresponding occupancy bitboard. |
+| `occupancyIndex(Bitboard occupied, Bitboard mask)` | Compresses relevant occupancy bits into a compact index. |
+| `occupancyConfigurationCount(Bitboard mask)` | Returns the number of possible occupancy configurations. |
+
+Expansion and compression process relevant mask bits in ascending
+square-index order.
+
+Occupancy bits outside the supplied mask are ignored during compression.
+
+For a mask containing n relevant bits, the number of possible
+occupancy configurations is 2^n.
+
+### Mathematical Properties
+
+For a supported mask and valid occupancy index:
+
+```cpp
+occupancyIndex(occupancyFromIndex(index, mask), mask) == index
+```
+
+For arbitrary board occupancy:
+
+```cpp
+occupancyFromIndex(occupancyIndex(occupied, mask), mask)
+    == (occupied & mask)
+```
+
+These properties establish the inverse relationship between occupancy
+expansion and compression.
+
+## 17.7 Sliding Attack Lookup Tables
+
+### Constants
+
+| Constant | Value |
+|---|---:|
+| `MAX_ROOK_RELEVANT_BITS` | 12 |
+| `MAX_BISHOP_RELEVANT_BITS` | 9 |
+| `MAX_ROOK_CONFIGURATIONS` | 4096 |
+| `MAX_BISHOP_CONFIGURATIONS` | 512 |
+
+### Type Aliases
+
+```cpp
+using RookAttackTable = std::array<
+    std::array<Bitboard, MAX_ROOK_CONFIGURATIONS>,
+    BOARD_SIZE
+>;
+
+using BishopAttackTable = std::array<
+    std::array<Bitboard, MAX_BISHOP_CONFIGURATIONS>,
+    BOARD_SIZE
+>;
+```
+
+### Functions
+
+| Function | Description |
+|---|---|
+| `generateRookAttackTable()` | Precomputes all relevant rook attack configurations. |
+| `generateBishopAttackTable()` | Precomputes all relevant bishop attack configurations. |
+| `rookAttacksOccupancyLookup(Square, Bitboard)` | Retrieves rook attacks using occupancy compression. |
+| `bishopAttacksOccupancyLookup(Square, Bitboard)` | Retrieves bishop attacks using occupancy compression. |
+
+### Lookup Tables
+
+| Constant | Dimensions | Allocated Entries | Storage |
+|---|---|---:|---:|
+| `ROOK_ATTACKS` | 64 × 4096 | 262144 | 2048 KiB |
+| `BISHOP_ATTACKS` | 64 × 512 | 32768 | 256 KiB |
+| Total | | 294912 | 2304 KiB |
+
+The fixed-size table layout simplifies indexing but allocates unused
+entries for squares with fewer than the maximum relevant occupancy bits.
+
+The actual number of relevant configurations requires 841 KiB of
+attack data before metadata and alignment considerations.
+
+Large sliding attack tables may exceed compiler constant evaluation
+limits. Startup initialization is supported as an alternative to
+compile-time generation.
+
+# 18. Magic Bitboards
+
+Sources:
+- `include/engine/core/attacks.hpp`
+- `tools/generate_magics.cpp`
+- `include/engine/core/magics.hpp` (generated output)
+
+Magic bitboards use multiplicative hashing to map relevant occupancy
+configurations to compact attack table indices.
+
+The technique replaces iterative occupancy compression with masking,
+unsigned multiplication, and right shifting.
+
+## 18.1 Magic Metadata
+
+```cpp
+struct MagicEntry {
+    Bitboard mask;
+    Bitboard magic;
+    int shift;
+};
+```
+
+| Member | Description |
+|---|---|
+| `mask` | Relevant occupancy mask. |
+| `magic` | Unsigned 64-bit hash multiplier. |
+| `shift` | Number of lower product bits discarded. |
+
+`MagicTable` stores one metadata entry for each board square.
+
+Separate metadata tables are maintained for rooks and bishops.
+
+## 18.2 Magic Indexing
+
+| Function | Description |
+|---|---|
+| `magicShift(Bitboard mask)` | Calculates the right shift required to retain the desired number of index bits. |
+| `magicIndex(Bitboard occupied, const MagicEntry& entry)` | Computes a multiplicative hash index. |
+| `generateRookMagicMetadata()` | Generates initial rook magic metadata. |
+| `generateBishopMagicMetadata()` | Generates initial bishop magic metadata. |
+
+The magic shift is defined as:
+
+```text
+shift = 64 - popcount(mask)
+```
+
+The magic index is defined as:
+
+```text
+index = ((occupied & mask) * magic) >> shift
+```
+
+Unsigned 64-bit multiplication overflow is intentional and follows
+modulo-2^64 arithmetic.
+
+A valid magic multiplier must preserve all distinct attack results
+across the supported occupancy configurations.
+
+## 18.3 Hash Collisions
+
+Magic hashing permits constructive collisions.
+
+A constructive collision occurs when two different occupancy
+configurations produce the same hash index and identical attack bitboards.
+
+A destructive collision occurs when two occupancy configurations
+produce the same hash index but different attack bitboards.
+
+Valid magic numbers must produce zero destructive collisions.
+
+## 18.4 Magic Number Generation
+
+Magic number generation is implemented in a separate development
+executable to avoid randomized searching during normal engine startup.
+
+The search uses sparse random 64-bit candidates and exhaustive
+collision validation.
+
+### Search Data
+
+```cpp
+struct MagicSearchData {
+    Bitboard mask;
+    int shift;
+    int configurationCount;
+
+    std::array<Bitboard, MAX_ROOK_CONFIGURATIONS> occupancies;
+    std::array<Bitboard, MAX_ROOK_CONFIGURATIONS> attacks;
+};
+```
+
+The reference occupancy configurations and corresponding attacks
+are calculated once per square and reused across candidate searches.
+
+### Search Results
+
+```cpp
+struct MagicSearchResult {
+    Bitboard magic;
+    std::uint64_t attempts;
+    bool found;
+};
+```
+
+### Search Functions
+
+| Function | Description |
+|---|---|
+| `randomSparseBitboard(std::mt19937_64&)` | Generates a sparse random 64-bit candidate. |
+| `prepareMagicSearch(Square, PieceType)` | Precomputes relevant occupancies and reference attacks. |
+| `isValidMagic(Bitboard, const MagicSearchData&)` | Exhaustively validates a candidate against destructive collisions. |
+| `findMagic(const MagicSearchData&, std::mt19937_64&, std::uint64_t)` | Searches for a valid magic within a bounded number of attempts. |
+| `generateMagicNumbers(PieceType, std::mt19937_64&, std::uint64_t)` | Generates one valid magic multiplier for each square. |
+| `printMagicNumbers(const char*, const MagicNumberTable&)` | Formats magic numbers as C++ hexadecimal constants. |
+
+Sparse candidates are produced by combining three independent
+pseudorandom 64-bit samples using bitwise AND.
+
+This produces approximately eight set bits per candidate on average.
+
+Candidate validation terminates immediately upon detecting a
+destructive collision.
+
+## 18.5 Generated Constants
+
+```cpp
+using MagicNumberTable = std::array<Bitboard, BOARD_SIZE>;
+```
+
+| Constant | Entries | Storage |
+|---|---:|---:|
+| `ROOK_MAGICS` | 64 | 512 bytes |
+| `BISHOP_MAGICS` | 64 | 512 bytes |
+
+The generation tool produces reusable hexadecimal magic constants
+in board-square enumeration order.
+
+A fixed PRNG seed provides reproducible candidate sequences.
+
+Generated constants must be validated against the engine's actual
+occupancy masks, attack functions, and shift values.
+
+Magic-indexed attack table initialization and production magic
+lookup interfaces remain subsequent integration tasks.
 
 # Implementation Conventions
 
