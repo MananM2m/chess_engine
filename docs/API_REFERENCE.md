@@ -2194,8 +2194,8 @@ using BishopAttackTable = std::array<
 
 | Function | Description |
 |---|---|
-| `generateRookAttackTable()` | Precomputes all relevant rook attack configurations. |
-| `generateBishopAttackTable()` | Precomputes all relevant bishop attack configurations. |
+| `generateRookAttackTable(RookAttackTable&)` | Populates the rook occupancy attack table in place. |
+| `generateBishopAttackTable(BishopAttackTable&)` | Populates the bishop occupancy attack table in place. |
 | `rookAttacksOccupancyLookup(Square, Bitboard)` | Retrieves rook attacks using occupancy compression. |
 | `bishopAttacksOccupancyLookup(Square, Bitboard)` | Retrieves bishop attacks using occupancy compression. |
 
@@ -2363,6 +2363,143 @@ occupancy masks, attack functions, and shift values.
 
 Magic-indexed attack table initialization and production magic
 lookup interfaces remain subsequent integration tasks.
+
+## 18.6 Magic Metadata Integration
+
+Generated magic multipliers are integrated into the per-square
+magic metadata tables.
+
+| Constant | Type | Entries |
+|---|---|---:|
+| `ROOK_MAGIC_METADATA` | `MagicTable` | 64 |
+| `BISHOP_MAGIC_METADATA` | `MagicTable` | 64 |
+
+Each metadata entry contains:
+
+- The relevant occupancy mask.
+- The generated magic multiplier.
+- The corresponding right shift.
+
+The metadata tables are generated at compile time and remain
+immutable throughout engine execution.
+
+## 18.7 Magic Attack Table Generation
+
+| Function | Return Type |
+|---|---|
+| `generateRookMagicAttackTable(RookAttackTable& table)` | `void` |
+| `generateBishopMagicAttackTable(BishopAttackTable& table)` | `void` |
+
+Magic attack table generation precomputes the attack bitboards
+associated with every relevant occupancy configuration.
+
+Attack bitboards are stored according to their multiplicative
+magic hash indices.
+
+The on-the-fly sliding attack algorithms provide reference
+attack results during initialization.
+
+Constructive collisions are permitted when multiple occupancy
+configurations produce identical attack bitboards.
+
+Destructive collisions are prohibited and checked through
+development assertions and exhaustive runtime validation.
+
+### Storage Representation
+
+```cpp
+struct SlidingMagicAttackTables {
+    RookAttackTable rook;
+    BishopAttackTable bishop;
+};
+```
+
+The structure owns the persistent rook and bishop magic attack tables.
+
+| Constant | Type | Storage |
+|---|---|---:|
+| `SLIDING_MAGIC_ATTACKS` | `SlidingMagicAttackTables` | 2304 KiB |
+| `ROOK_MAGIC_ATTACKS` | `const RookAttackTable&` | References existing storage |
+| `BISHOP_MAGIC_ATTACKS` | `const BishopAttackTable&` | References existing storage |
+
+The tables are initialized directly in static storage.
+
+In-place generation avoids large temporary stack allocations
+and reliance on compiler copy elision.
+
+The resulting tables are exposed through read-only references.
+
+## 18.8 Runtime Magic Attack Lookup
+
+| Function | Return Type |
+|---|---|
+| `rookAttacksMagic(Square square, Bitboard occupied)` | `Bitboard` |
+| `bishopAttacksMagic(Square square, Bitboard occupied)` | `Bitboard` |
+| `queenAttacksMagic(Square square, Bitboard occupied)` | `Bitboard` |
+
+The magic lookup interfaces retrieve precomputed attack bitboards
+using the source square and multiplicative occupancy hash.
+
+Runtime rook and bishop attack retrieval requires:
+
+- Relevant occupancy masking.
+- Unsigned 64-bit multiplication.
+- Right shifting.
+- Attack table access.
+
+Iterative occupancy compression and directional ray traversal
+are eliminated from the runtime lookup path.
+
+Queen magic attacks combine the corresponding rook and bishop
+magic attack bitboards.
+
+### General Properties
+
+- The first occupied square along each ray is included.
+- Squares beyond the first occupied square are excluded.
+- The source square is excluded.
+- Irrelevant occupancy bits do not affect attack results.
+- Friendly and enemy blockers are treated identically.
+- Individual move legality is handled separately.
+
+## 18.9 Magic Attack Verification
+
+Magic attack verification uses compile-time assertions,
+exhaustive occupancy enumeration, randomized differential testing,
+and independent coordinate-based reference implementations.
+
+| Test Function | Responsibility |
+|---|---|
+| `testMagicMetadata()` | Validates magic masks, multipliers, and shifts. |
+| `testOccupancyIndexing()` | Validates occupancy expansion, compression, and subset enumeration. |
+| `testExhaustiveMagicAttacks(PieceType)` | Validates magic collisions, table entries, and runtime lookup results. |
+| `testRandomMagicAttacks()` | Compares sliding attack algorithms under randomized occupancies. |
+| `testMagicAttackBoundaries()` | Verifies boundary conditions and occupancy independence. |
+
+### Test Coverage
+
+| Category | Configurations |
+|---|---:|
+| Rook magic metadata | 64 |
+| Bishop magic metadata | 64 |
+| Rook occupancy configurations | 102400 |
+| Bishop occupancy configurations | 5248 |
+| Total exhaustive occupancy configurations | 107648 |
+| Randomized occupancy configurations | 500000 |
+| Boundary occupancy configurations | 512 |
+
+The exhaustive tests independently verify that no destructive
+magic collisions occur.
+
+Randomized tests compare magic lookups with:
+
+- Independent coordinate-based reference algorithms.
+- On-the-fly directional traversal.
+- Ray lookup attacks.
+- Occupancy-indexed attack lookup.
+
+Runtime correctness checks remain enabled in both Debug
+and Release configurations.
 
 # Implementation Conventions
 

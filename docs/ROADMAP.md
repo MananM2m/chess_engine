@@ -293,6 +293,20 @@ attack lookup tables have been implemented.
   correctness has been established.
 - Benchmark all sliding attack implementations before selecting
   production algorithms.
+- Integrate generated magic multipliers into immutable
+  compile-time metadata tables.
+- Maintain separate occupancy-indexed and magic-indexed
+  attack tables for comparative benchmarking.
+- Initialize large sliding attack tables directly in static storage.
+- Avoid large temporary stack allocations during table generation.
+- Use read-only references to expose initialized attack tables.
+- Ensure attack table generation and retrieval use identical
+  indexing functions.
+- Validate magic table contents independently of runtime lookups.
+- Exhaustively verify all relevant sliding occupancy configurations.
+- Preserve runtime correctness checks in Release configurations.
+- Defer production sliding attack implementation selection until
+  comparative benchmarking is complete.
 
 
 | Phase | Milestone | Verification |

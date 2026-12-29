@@ -55,14 +55,23 @@ development and is not yet capable of playing complete chess games.
 - Constructive and destructive hash collision detection.
 - Deterministically seeded randomized magic number generation.
 - Standalone magic generation executable.
+- Compile-time integration of generated magic metadata.
+- Magic-indexed rook and bishop attack table generation.
+- In-place initialization of large static attack tables.
+- Immutable sliding attack table interfaces.
+- Constant-time multiplicative magic attack indexing.
+- Runtime rook, bishop, and queen magic attack lookup.
+- Independent magic collision validation.
+- Exhaustive magic attack verification infrastructure.
+- Randomized differential testing of four sliding attack algorithms.
 
 ### In Progress
 
-- Magic multiplier integration.
-- Magic-indexed sliding attack table generation.
-- Optimized magic attack lookup.
-- Sliding attack correctness verification.
-- Sliding attack performance benchmarking.
+- Final Debug and Release magic bitboard verification.
+- Compact sliding attack table storage.
+- Sliding attack algorithm performance benchmarking.
+- Production sliding attack algorithm selection.
+- Hardware-assisted occupancy indexing.
 - Square attack detection.
 - Check and pin detection.
 - King-safety position validation.

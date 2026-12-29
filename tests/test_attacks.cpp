@@ -1,4 +1,5 @@
 #include "engine/core/attacks.hpp"
+#include "engine/core/magics.hpp"
 
 #include <iostream>
 #include <random>
@@ -1285,6 +1286,21 @@ requireAttack(
     bishopAttacksOccupancyLookup(square, occupied) == bishop,
     "Occupancy lookup bishop attack mismatch"
 );
+
+requireAttack(
+    rookAttacksMagic(square, occupied) == rook,
+    "Rook magic attack mismatch"
+);
+
+requireAttack(
+    bishopAttacksMagic(square, occupied) == bishop,
+    "Bishop magic attack mismatch"
+);
+
+requireAttack(
+    queenAttacksMagic(square, occupied) == queen,
+    "Queen magic attack mismatch"
+);
 }
 
 
@@ -1444,6 +1460,398 @@ static_assert(
 
 static_assert(relevantRay(H8, NE) == EMPTY_BOARD);
 
+void testOccupancyIndexing() {
+    int checked = 0;
+
+    for (int s = 0; s < BOARD_SIZE; ++s) {
+        const Square square = static_cast<Square>(s);
+
+        const Bitboard masks[] = {
+            ROOK_OCCUPANCY_MASKS[square],
+            BISHOP_OCCUPANCY_MASKS[square]
+        };
+
+        for (const Bitboard mask : masks) {
+            const int configurations =
+                occupancyConfigurationCount(mask);
+
+            Bitboard subset = EMPTY_BOARD;
+
+            for (int i = 0; i < configurations; ++i) {
+                const Bitboard occupied =
+                    occupancyFromIndex(i, mask);
+
+                requireAttack(
+                    occupied == subset,
+                    "Occupancy subset enumeration mismatch"
+                );
+
+                requireAttack(
+                    (occupied & ~mask) == EMPTY_BOARD,
+                    "Occupancy expansion contains irrelevant bits"
+                );
+
+                requireAttack(
+                    occupancyIndex(occupied, mask)
+                        == static_cast<Bitboard>(i),
+                    "Occupancy index round-trip failed"
+                );
+
+                requireAttack(
+                    occupancyIndex(occupied | ~mask, mask)
+                        == static_cast<Bitboard>(i),
+                    "Occupancy indexing depends on irrelevant bits"
+                );
+
+                requireAttack(
+                    occupancyFromIndex(
+                        occupancyIndex(subset, mask), mask
+                    ) == subset,
+                    "Occupancy reconstruction failed"
+                );
+
+                subset = (subset - mask) & mask;
+                ++checked;
+            }
+
+            requireAttack(
+                subset == EMPTY_BOARD,
+                "Occupancy enumeration did not complete"
+            );
+        }
+    }
+
+    requireAttack(
+        checked == 107648,
+        "Incorrect total occupancy configuration count"
+    );
+
+    std::cout << "  Occupancy configurations checked: "
+              << checked << '\n';
+}
+
+constexpr bool testMagicMetadata() noexcept {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        const MagicEntry& rook = ROOK_MAGIC_METADATA[i];
+        const MagicEntry& bishop = BISHOP_MAGIC_METADATA[i];
+
+        if (rook.mask != ROOK_OCCUPANCY_MASKS[i] ||
+            bishop.mask != BISHOP_OCCUPANCY_MASKS[i]) {
+            return false;
+        }
+
+        if (rook.magic != ROOK_MAGICS[i] ||
+            bishop.magic != BISHOP_MAGICS[i]) {
+            return false;
+        }
+
+        if (rook.magic == EMPTY_BOARD ||
+            bishop.magic == EMPTY_BOARD) {
+            return false;
+        }
+
+        if (rook.shift != 64 - countBits(rook.mask) ||
+            bishop.shift != 64 - countBits(bishop.mask)) {
+            return false;
+        }
+
+        if (magicIndex(EMPTY_BOARD, rook) != 0 ||
+            magicIndex(EMPTY_BOARD, bishop) != 0) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static_assert(testMagicMetadata(),
+    "Magic metadata validation failed");
+
+static_assert(magicShift(ROOK_OCCUPANCY_MASKS[A1]) == 52);
+static_assert(magicShift(ROOK_OCCUPANCY_MASKS[D4]) == 54);
+static_assert(magicShift(BISHOP_OCCUPANCY_MASKS[A1]) == 58);
+static_assert(magicShift(BISHOP_OCCUPANCY_MASKS[D4]) == 55);
+
+static_assert(sizeof(ROOK_MAGIC_ATTACKS) == 2097152);
+static_assert(sizeof(BISHOP_MAGIC_ATTACKS) == 262144);
+
+void testExhaustiveMagicAttacks(PieceType pieceType) {
+    requireAttack(
+        pieceType == ROOK || pieceType == BISHOP,
+        "Invalid magic test piece type"
+    );
+
+    const bool isRook = pieceType == ROOK;
+
+    int checked = 0;
+    int constructiveCollisions = 0;
+
+    for (int s = 0; s < BOARD_SIZE; ++s) {
+        const Square square = static_cast<Square>(s);
+
+        const MagicEntry& entry = isRook
+            ? ROOK_MAGIC_METADATA[square]
+            : BISHOP_MAGIC_METADATA[square];
+
+        const int configurations =
+            occupancyConfigurationCount(entry.mask);
+
+        std::array<Bitboard, MAX_ROOK_CONFIGURATIONS>
+            scratchTable{};
+
+        Bitboard occupied = EMPTY_BOARD;
+
+        do {
+            const Bitboard index =
+                magicIndex(occupied, entry);
+
+            requireAttack(
+                index < static_cast<Bitboard>(configurations),
+                "Magic index out of bounds"
+            );
+
+            const Bitboard expected = isRook
+                ? referenceRookAttacks(square, occupied)
+                : referenceBishopAttacks(square, occupied);
+
+            requireAttack(
+                expected != EMPTY_BOARD,
+                "Reference sliding attack is unexpectedly empty"
+            );
+
+            // Independent collision validation.
+
+            if (scratchTable[index] != EMPTY_BOARD) {
+                requireAttack(
+                    scratchTable[index] == expected,
+                    "Destructive magic collision detected"
+                );
+
+                ++constructiveCollisions;
+            } else {
+                scratchTable[index] = expected;
+            }
+
+            // Verify the actual generated table entry.
+
+            const Bitboard stored = isRook
+                ? ROOK_MAGIC_ATTACKS[square][index]
+                : BISHOP_MAGIC_ATTACKS[square][index];
+
+            requireAttack(
+                stored == expected,
+                "Magic attack table entry mismatch"
+            );
+
+            // Verify the public lookup interface.
+
+            const Bitboard actual = isRook
+                ? rookAttacksMagic(square, occupied)
+                : bishopAttacksMagic(square, occupied);
+
+            requireAttack(
+                actual == expected,
+                "Magic attack lookup mismatch"
+            );
+
+            // Set every irrelevant occupancy bit.
+
+            const Bitboard noisyOccupancy =
+                occupied | ~entry.mask;
+
+            requireAttack(
+                magicIndex(noisyOccupancy, entry) == index,
+                "Magic index depends on irrelevant occupancy"
+            );
+
+            const Bitboard noisyAttacks = isRook
+                ? rookAttacksMagic(square, noisyOccupancy)
+                : bishopAttacksMagic(square, noisyOccupancy);
+
+            requireAttack(
+                noisyAttacks == expected,
+                "Magic attacks depend on irrelevant occupancy"
+            );
+
+            ++checked;
+
+            occupied =
+                (occupied - entry.mask) & entry.mask;
+
+        } while (occupied != EMPTY_BOARD);
+    }
+
+    requireAttack(
+        checked == (isRook ? 102400 : 5248),
+        "Incorrect magic configuration count"
+    );
+
+    std::cout << "  "
+              << (isRook ? "Rook" : "Bishop")
+              << " magic configurations checked: "
+              << checked << '\n';
+
+    std::cout << "  Constructive collisions: "
+              << constructiveCollisions << '\n';
+}
+
+void testRandomMagicAttacks() {
+    constexpr int ITERATIONS = 100000;
+
+    std::mt19937_64 rng(42);
+
+    for (int i = 0; i < ITERATIONS; ++i) {
+        const Square square =
+            static_cast<Square>(rng() % BOARD_SIZE);
+
+        const Bitboard a = rng();
+        const Bitboard b = rng();
+        const Bitboard c = rng();
+
+        const Bitboard occupancies[] = {
+            a,
+            a & b,
+            a & b & c,
+            a | b,
+            a | b | c
+        };
+
+        for (const Bitboard occupied : occupancies) {
+            const Bitboard rook =
+                referenceRookAttacks(square, occupied);
+
+            const Bitboard bishop =
+                referenceBishopAttacks(square, occupied);
+
+            const Bitboard queen = rook | bishop;
+
+            requireAttack(
+                rookAttacksMagic(square, occupied) == rook,
+                "Random rook magic attack mismatch"
+            );
+
+            requireAttack(
+                bishopAttacksMagic(square, occupied) == bishop,
+                "Random bishop magic attack mismatch"
+            );
+
+            requireAttack(
+                queenAttacksMagic(square, occupied) == queen,
+                "Random queen magic attack mismatch"
+            );
+
+            requireAttack(
+                rookAttacksMagic(square, occupied) ==
+                rookAttacksOnTheFly(square, occupied),
+                "Rook magic and traversal mismatch"
+            );
+
+            requireAttack(
+                rookAttacksMagic(square, occupied) ==
+                rookAttacksRayLookup(square, occupied),
+                "Rook magic and ray lookup mismatch"
+            );
+
+            requireAttack(
+                rookAttacksMagic(square, occupied) ==
+                rookAttacksOccupancyLookup(square, occupied),
+                "Rook magic and occupancy lookup mismatch"
+            );
+
+            requireAttack(
+                bishopAttacksMagic(square, occupied) ==
+                bishopAttacksOnTheFly(square, occupied),
+                "Bishop magic and traversal mismatch"
+            );
+
+            requireAttack(
+                bishopAttacksMagic(square, occupied) ==
+                bishopAttacksRayLookup(square, occupied),
+                "Bishop magic and ray lookup mismatch"
+            );
+
+            requireAttack(
+                bishopAttacksMagic(square, occupied) ==
+                bishopAttacksOccupancyLookup(square, occupied),
+                "Bishop magic and occupancy lookup mismatch"
+            );
+        }
+    }
+
+    std::cout << "  Random magic configurations checked: "
+              << ITERATIONS * 5 << '\n';
+}
+
+void testMagicAttackBoundaries() {
+    for (int s = 0; s < BOARD_SIZE; ++s) {
+        const Square square = static_cast<Square>(s);
+        const Bitboard source = squareMask(square);
+
+        const Bitboard occupancies[] = {
+            EMPTY_BOARD,
+            FULL_BOARD,
+            source,
+            FULL_BOARD ^ source,
+            ROOK_OCCUPANCY_MASKS[square],
+            BISHOP_OCCUPANCY_MASKS[square],
+            ~ROOK_OCCUPANCY_MASKS[square],
+            ~BISHOP_OCCUPANCY_MASKS[square]
+        };
+
+        for (const Bitboard occupied : occupancies) {
+            requireAttack(
+                rookAttacksMagic(square, occupied) ==
+                referenceRookAttacks(square, occupied),
+                "Rook magic boundary mismatch"
+            );
+
+            requireAttack(
+                bishopAttacksMagic(square, occupied) ==
+                referenceBishopAttacks(square, occupied),
+                "Bishop magic boundary mismatch"
+            );
+
+            requireAttack(
+                queenAttacksMagic(square, occupied) ==
+                referenceQueenAttacks(square, occupied),
+                "Queen magic boundary mismatch"
+            );
+
+            requireAttack(
+                (queenAttacksMagic(square, occupied) & source)
+                    == EMPTY_BOARD,
+                "Magic attack includes source square"
+            );
+
+            requireAttack(
+                queenAttacksMagic(square, occupied) ==
+                queenAttacksMagic(square, occupied ^ source),
+                "Magic attacks depend on source occupancy"
+            );
+        }
+    }
+
+    requireAttack(
+        countBits(rookAttacksMagic(A1, EMPTY_BOARD)) == 14,
+        "Empty-board rook attack count mismatch"
+    );
+
+    requireAttack(
+        countBits(bishopAttacksMagic(A1, EMPTY_BOARD)) == 7,
+        "Empty-board bishop attack count mismatch"
+    );
+
+    requireAttack(
+        countBits(queenAttacksMagic(D4, EMPTY_BOARD)) == 27,
+        "Empty-board queen attack count mismatch"
+    );
+
+    requireAttack(
+        countBits(queenAttacksMagic(D4, FULL_BOARD)) == 8,
+        "Full-board queen attack count mismatch"
+    );
+}
+
 void runAttackTests() {
     std::cout << "Chess Engine - Attack Tests\n";
 
@@ -1483,4 +1891,16 @@ void runAttackTests() {
     testSlidingAttackProperties();
 
     std::cout << "All sliding attack tests passed.\n";
+
+    // Magic bitboard tests
+
+testOccupancyIndexing();
+
+testExhaustiveMagicAttacks(ROOK);
+testExhaustiveMagicAttacks(BISHOP);
+
+testRandomMagicAttacks();
+testMagicAttackBoundaries();
+
+std::cout << "All magic bitboard tests passed.\n";
 }

@@ -318,6 +318,112 @@ The executable outputs reusable C++ hexadecimal constants.
 The generated constants eliminate the need to rediscover magic
 numbers during ordinary engine initialization.
 
+### Magic Attack Table Initialization
+
+Generated magic multipliers are integrated into compile-time
+per-square metadata tables.
+
+Magic attack tables are initialized using exhaustive relevant
+occupancy configurations and existing on-the-fly sliding
+attack algorithms.
+
+The resulting attack bitboards are stored according to their
+multiplicative magic hash indices.
+
+Constructive collisions allow multiple occupancy configurations
+with identical attack results to share a table entry.
+
+The initialization process verifies that conflicting attack
+results do not share a magic index.
+
+### Static Attack Table Storage
+
+Large sliding attack tables are initialized directly in
+persistent static storage.
+
+Separate storage structures own the occupancy-indexed and
+magic-indexed attack tables:
+
+- `SlidingAttackTables`
+- `SlidingMagicAttackTables`
+
+Table generation functions populate existing objects through
+references rather than returning large arrays by value.
+
+This approach avoids excessive stack allocation and ensures
+initialization does not depend on compiler copy elision.
+
+The storage objects are exposed through read-only references
+for runtime attack retrieval.
+
+### Runtime Magic Lookup
+
+Magic lookup combines square-specific metadata with the
+current board occupancy to compute an attack table index.
+
+The runtime lookup path consists of:
+
+1. Masking irrelevant occupancy bits.
+2. Multiplying by the square-specific magic multiplier.
+3. Extracting the relevant upper product bits.
+4. Retrieving the corresponding precomputed attack bitboard.
+
+The lookup path requires no directional traversal, iterative
+occupancy compression, or bit scanning.
+
+Queen attacks combine rook and bishop magic lookup results.
+
+### Sliding Attack Memory Footprint
+
+Multiple sliding attack implementations coexist to support
+correctness verification and comparative performance research.
+
+| Table | Storage |
+|---|---:|
+| Non-sliding attack tables | 2 KiB |
+| Directional ray tables | 4 KiB |
+| Relevant occupancy mask tables | 1 KiB |
+| Rook occupancy attack tables | 2048 KiB |
+| Bishop occupancy attack tables | 256 KiB |
+| Rook magic attack tables | 2048 KiB |
+| Bishop magic attack tables | 256 KiB |
+| Total attack bitboard storage | 4615 KiB |
+
+Additional memory is required for magic metadata, generated
+multipliers, and implementation-specific alignment.
+
+Fixed-size sliding attack tables prioritize implementation
+simplicity and independent algorithm comparison.
+
+Future compact storage will allocate square-specific table
+segments based on their relevant occupancy configuration counts.
+
+### Sliding Attack Correctness Strategy
+
+The attack subsystem maintains independent coordinate-based
+reference implementations for differential verification.
+
+Magic validation covers:
+
+- Metadata consistency.
+- Occupancy expansion and compression.
+- Hash index bounds.
+- Constructive and destructive collisions.
+- Precomputed table contents.
+- Runtime attack lookups.
+- Irrelevant occupancy independence.
+- Source square independence.
+- Empty-board and full-board conditions.
+
+Exhaustive verification covers all 107648 relevant rook and
+bishop occupancy configurations.
+
+Randomized testing compares alternative attack generation
+algorithms across multiple occupancy densities.
+
+Production algorithm selection will follow correctness
+verification and performance benchmarking.
+
 ### Sliding Attack Performance Engineering
 
 The sliding attack implementations enable comparative evaluation

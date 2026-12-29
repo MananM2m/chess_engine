@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/core/bitboard.hpp"
+#include "engine/core/magics.hpp"
 
 #include <array>
 #include <cassert>
@@ -524,7 +525,7 @@ consteval MagicTable generateRookMagicMetadata() noexcept{
 
     for(int i = 0; i < BOARD_SIZE; i++){
         const Bitboard mask = ROOK_OCCUPANCY_MASKS[i];
-        const MagicEntry entry = {mask,0,magicShift(mask)};
+        const MagicEntry entry = {mask,ROOK_MAGICS[i],magicShift(mask)};
         table[i] = entry;
     }
     return table;
@@ -535,10 +536,93 @@ consteval MagicTable generateBishopMagicMetadata() noexcept{
 
     for(int i = 0; i < BOARD_SIZE; i++){
         const Bitboard mask = BISHOP_OCCUPANCY_MASKS[i];
-        const MagicEntry entry = {mask,0,magicShift(mask)};
+        const MagicEntry entry = {mask,BISHOP_MAGICS[i],magicShift(mask)};
         table[i] = entry;
     }
     return table;
+}
+
+inline constexpr MagicTable ROOK_MAGIC_METADATA = generateRookMagicMetadata();
+inline constexpr MagicTable BISHOP_MAGIC_METADATA = generateBishopMagicMetadata();
+
+constexpr void generateRookMagicAttackTable(
+    RookAttackTable& table
+) noexcept{
+    for(int i = 0; i < BOARD_SIZE; i++){
+        const Bitboard mask = ROOK_OCCUPANCY_MASKS[i];
+        const int configurationCount = occupancyConfigurationCount(mask);
+        for(int j = 0; j < configurationCount; j++){
+            const Bitboard occupancy = occupancyFromIndex(j,mask);
+            const int index = magicIndex(occupancy,ROOK_MAGIC_METADATA[i]);
+            assert(index >= 0 && index < configurationCount);
+            const Bitboard attack = rookAttacksOnTheFly(static_cast<Square>(i),occupancy);
+            if(table[i][index]){
+                assert(table[i][index] == attack);
+            }
+            else{table[i][index] = attack;}
+        }
+    }
+}
+
+constexpr void generateBishopMagicAttackTable(
+    BishopAttackTable& table
+) noexcept{
+    for(int i = 0; i < BOARD_SIZE; i++){
+        const Bitboard mask = BISHOP_OCCUPANCY_MASKS[i];
+        const int configurationCount = occupancyConfigurationCount(mask);
+        for(int j = 0; j < configurationCount; j++){
+            const Bitboard occupancy = occupancyFromIndex(j,mask);
+            const int index = magicIndex(occupancy,BISHOP_MAGIC_METADATA[i]);
+            assert(index >= 0 && index < configurationCount);
+            const int attack = bishopAttacksOnTheFly(static_cast<Square>(i),occupancy);
+            if(table[i][index]){
+                assert(table[i][index] == attack);
+            }
+            else{table[i][index] = attack;}
+        }
+    }
+}
+
+struct SlidingMagicAttackTables {
+    RookAttackTable rook{};
+    BishopAttackTable bishop{};
+
+    SlidingMagicAttackTables() noexcept {
+        generateRookMagicAttackTable(rook);
+        generateBishopMagicAttackTable(bishop);
+    }
+};
+
+inline const SlidingMagicAttackTables SLIDING_MAGIC_ATTACKS{};
+
+inline const RookAttackTable& ROOK_MAGIC_ATTACKS =
+    SLIDING_MAGIC_ATTACKS.rook;
+
+inline const BishopAttackTable& BISHOP_MAGIC_ATTACKS =
+    SLIDING_MAGIC_ATTACKS.bishop;
+
+inline Bitboard rookAttacksMagic(
+    Square square,
+    Bitboard occupied
+) noexcept{
+    assert(isValidSquare(square));
+    return ROOK_MAGIC_ATTACKS[square][magicIndex(occupied,ROOK_MAGIC_METADATA[square])];
+}
+
+inline Bitboard bishopAttacksMagic(
+    Square square,
+    Bitboard occupied
+) noexcept{
+    assert(isValidSquare(square));
+    return BISHOP_MAGIC_ATTACKS[square][magicIndex(occupied,BISHOP_MAGIC_METADATA[square])];
+}
+
+inline Bitboard queenAttacksMagic(
+    Square square,
+    Bitboard occupied
+) noexcept{
+    assert(isValidSquare(square));
+    return rookAttacksMagic(square, occupied) | bishopAttacksMagic(square, occupied);
 }
 
 }
