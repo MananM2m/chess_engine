@@ -174,16 +174,16 @@ attack lookup tables have been implemented.
 | Standalone magic generation executable | Implemented |
 | Generated magic header output | Implemented |
 | Generator integration with engine build | Pending verification |
-| Generated magic constant integration | In progress |
+| Generated magic constant integration | Complete |
 | **Magic Bitboards — Attack Lookup** | |
-| Rook magic-indexed attack table generation | Next |
-| Bishop magic-indexed attack table generation | Planned |
-| Rook magic attack lookup | Planned |
-| Bishop magic attack lookup | Planned |
-| Queen magic attack generation | Planned |
-| Exhaustive magic attack differential testing | Planned |
-| Compact sliding attack table storage | Planned |
-| **Attack Generation Performance Research** | |
+| Rook magic-indexed attack table generation | Complete |
+| Bishop magic-indexed attack table generation | Complete |
+| Rook magic attack lookup | Complete |
+| Bishop magic attack lookup | Complete |
+| Queen magic attack generation | Complete |
+| Exhaustive magic attack differential testing | Complete |
+| Compact sliding attack table storage | Complete |
+| **Attack Generation Performance Research (deferred until playable engine)** | |
 | Exhaustive sliding attack algorithm comparison | Pending final verification |
 | Randomized sliding attack differential testing | Pending final verification |
 | On-the-fly attack benchmarking | Planned |
@@ -196,8 +196,8 @@ attack lookup tables have been implemented.
 | Hardware-assisted occupancy compression (PEXT) | Planned |
 | Production attack algorithm selection | Planned |
 | **Attack Detection and King Safety** | |
-| Square attack detection | Planned |
-| Attacking piece identification | Planned |
+| Square attack detection | Next |
+| Attacking piece identification | Next |
 | Check detection | Planned |
 | Double-check detection | Planned |
 | Pin detection | Planned |

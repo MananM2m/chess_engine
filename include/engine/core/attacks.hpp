@@ -5,6 +5,8 @@
 
 #include <array>
 #include <cassert>
+#include <cstddef>
+#include <cstdint>
 
 namespace chess {
 
@@ -12,6 +14,7 @@ struct MagicEntry {
     Bitboard mask;
     Bitboard magic;
     int shift;
+    std::uint32_t offset = 0;
 };
 
 using AttackTable = std::array<Bitboard, BOARD_SIZE>;
@@ -520,25 +523,53 @@ constexpr Bitboard magicIndex(
     return ((occupied & entry.mask) * entry.magic) >> entry.shift;
 }
 
-consteval MagicTable generateRookMagicMetadata() noexcept{
-    MagicTable table{};
-
-    for(int i = 0; i < BOARD_SIZE; i++){
-        const Bitboard mask = ROOK_OCCUPANCY_MASKS[i];
-        const MagicEntry entry = {mask,ROOK_MAGICS[i],magicShift(mask)};
-        table[i] = entry;
+consteval std::size_t rookMagicTableSize() noexcept {
+    std::size_t size = 0;
+    for (const Bitboard mask : ROOK_OCCUPANCY_MASKS) {
+        size += occupancyConfigurationCount(mask);
     }
+    return size;
+}
+
+consteval std::size_t bishopMagicTableSize() noexcept {
+    std::size_t size = 0;
+    for (const Bitboard mask : BISHOP_OCCUPANCY_MASKS) {
+        size += occupancyConfigurationCount(mask);
+    }
+    return size;
+}
+
+inline constexpr std::size_t ROOK_MAGIC_TABLE_SIZE = rookMagicTableSize();
+inline constexpr std::size_t BISHOP_MAGIC_TABLE_SIZE = bishopMagicTableSize();
+
+using CompactRookAttackTable = std::array<Bitboard, ROOK_MAGIC_TABLE_SIZE>;
+using CompactBishopAttackTable = std::array<Bitboard, BISHOP_MAGIC_TABLE_SIZE>;
+
+consteval MagicTable generateRookMagicMetadata() noexcept {
+    MagicTable table{};
+    std::uint32_t offset = 0;
+
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        const Bitboard mask = ROOK_OCCUPANCY_MASKS[i];
+        table[i] = {mask, ROOK_MAGICS[i], magicShift(mask), offset};
+        offset += occupancyConfigurationCount(mask);
+    }
+
+    assert(offset == ROOK_MAGIC_TABLE_SIZE);
     return table;
 }
 
-consteval MagicTable generateBishopMagicMetadata() noexcept{
+consteval MagicTable generateBishopMagicMetadata() noexcept {
     MagicTable table{};
+    std::uint32_t offset = 0;
 
-    for(int i = 0; i < BOARD_SIZE; i++){
+    for (int i = 0; i < BOARD_SIZE; ++i) {
         const Bitboard mask = BISHOP_OCCUPANCY_MASKS[i];
-        const MagicEntry entry = {mask,BISHOP_MAGICS[i],magicShift(mask)};
-        table[i] = entry;
+        table[i] = {mask, BISHOP_MAGICS[i], magicShift(mask), offset};
+        offset += occupancyConfigurationCount(mask);
     }
+
+    assert(offset == BISHOP_MAGIC_TABLE_SIZE);
     return table;
 }
 
@@ -574,7 +605,7 @@ constexpr void generateBishopMagicAttackTable(
             const Bitboard occupancy = occupancyFromIndex(j,mask);
             const int index = magicIndex(occupancy,BISHOP_MAGIC_METADATA[i]);
             assert(index >= 0 && index < configurationCount);
-            const int attack = bishopAttacksOnTheFly(static_cast<Square>(i),occupancy);
+            const Bitboard attack = bishopAttacksOnTheFly(static_cast<Square>(i),occupancy);
             if(table[i][index]){
                 assert(table[i][index] == attack);
             }
@@ -623,6 +654,96 @@ inline Bitboard queenAttacksMagic(
 ) noexcept{
     assert(isValidSquare(square));
     return rookAttacksMagic(square, occupied) | bishopAttacksMagic(square, occupied);
+}
+
+namespace detail {
+
+template <std::size_t Size, typename AttackFunction>
+constexpr void generateCompactMagicAttackTable(
+    std::array<Bitboard, Size>& table,
+    const MagicTable& metadata,
+    AttackFunction attacks
+) noexcept {
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        const Square square = static_cast<Square>(i);
+        const MagicEntry& entry = metadata[i];
+        const int configurations = occupancyConfigurationCount(entry.mask);
+
+        assert(entry.offset + static_cast<std::size_t>(configurations) <= Size);
+
+        for (int j = 0; j < configurations; ++j) {
+            const Bitboard occupied = occupancyFromIndex(j, entry.mask);
+            const std::size_t index = magicIndex(occupied, entry);
+            assert(index < static_cast<std::size_t>(configurations));
+
+            Bitboard& slot = table[entry.offset + index];
+            const Bitboard attack = attacks(square, occupied);
+            assert(slot == EMPTY_BOARD || slot == attack);
+            slot = attack;
+        }
+    }
+}
+
+}
+
+constexpr void generateCompactRookAttackTable(
+    CompactRookAttackTable& table
+) noexcept {
+    detail::generateCompactMagicAttackTable(
+        table, ROOK_MAGIC_METADATA, rookAttacksOnTheFly
+    );
+}
+
+constexpr void generateCompactBishopAttackTable(
+    CompactBishopAttackTable& table
+) noexcept {
+    detail::generateCompactMagicAttackTable(
+        table, BISHOP_MAGIC_METADATA, bishopAttacksOnTheFly
+    );
+}
+
+struct CompactSlidingMagicAttackTables {
+    CompactRookAttackTable rook{};
+    CompactBishopAttackTable bishop{};
+
+    CompactSlidingMagicAttackTables() noexcept {
+        generateCompactRookAttackTable(rook);
+        generateCompactBishopAttackTable(bishop);
+    }
+};
+
+inline const CompactSlidingMagicAttackTables COMPACT_SLIDING_MAGIC_ATTACKS{};
+
+inline const CompactRookAttackTable& COMPACT_ROOK_MAGIC_ATTACKS =
+    COMPACT_SLIDING_MAGIC_ATTACKS.rook;
+
+inline const CompactBishopAttackTable& COMPACT_BISHOP_MAGIC_ATTACKS =
+    COMPACT_SLIDING_MAGIC_ATTACKS.bishop;
+
+inline Bitboard rookAttacksMagicCompact(
+    Square square,
+    Bitboard occupied
+) noexcept {
+    assert(isValidSquare(square));
+    const MagicEntry& entry = ROOK_MAGIC_METADATA[square];
+    return COMPACT_ROOK_MAGIC_ATTACKS[entry.offset + magicIndex(occupied, entry)];
+}
+
+inline Bitboard bishopAttacksMagicCompact(
+    Square square,
+    Bitboard occupied
+) noexcept {
+    assert(isValidSquare(square));
+    const MagicEntry& entry = BISHOP_MAGIC_METADATA[square];
+    return COMPACT_BISHOP_MAGIC_ATTACKS[entry.offset + magicIndex(occupied, entry)];
+}
+
+inline Bitboard queenAttacksMagicCompact(
+    Square square,
+    Bitboard occupied
+) noexcept {
+    return rookAttacksMagicCompact(square, occupied) |
+           bishopAttacksMagicCompact(square, occupied);
 }
 
 }

@@ -424,6 +424,29 @@ algorithms across multiple occupancy densities.
 Production algorithm selection will follow correctness
 verification and performance benchmarking.
 
+### Compact Magic Attack Storage
+
+Each square owns a contiguous partition of a flat attack table,
+sized according to its relevant occupancy mask. Compile-time
+metadata stores the starting offset of each partition, and runtime
+lookups add that offset to the local magic index.
+
+| Storage | Fixed magic tables | Compact magic tables |
+|---|---:|---:|
+| Rook | 2048 KiB | 800 KiB |
+| Bishop | 256 KiB | 41 KiB |
+| Total | 2304 KiB | 841 KiB |
+
+The compact attack payload is approximately 63.5% smaller.
+Tables are initialized directly in static storage to avoid large
+stack temporaries. Fixed-size and occupancy-indexed implementations
+remain available for future benchmarking, so the reduction describes
+the compact representation rather than total engine allocation.
+
+Exhaustive differential tests validate every relevant configuration,
+partition boundaries, and independence from irrelevant occupancy bits.
+Further performance research is deferred until a playable engine exists.
+
 ### Sliding Attack Performance Engineering
 
 The sliding attack implementations enable comparative evaluation

@@ -1575,6 +1575,35 @@ static_assert(magicShift(BISHOP_OCCUPANCY_MASKS[D4]) == 55);
 static_assert(sizeof(ROOK_MAGIC_ATTACKS) == 2097152);
 static_assert(sizeof(BISHOP_MAGIC_ATTACKS) == 262144);
 
+// Compact partitions must cover the arrays exactly, without overlap or gaps.
+constexpr bool testCompactMagicOffsets() noexcept {
+    std::size_t rookOffset = 0;
+    std::size_t bishopOffset = 0;
+
+    for (int i = 0; i < BOARD_SIZE; ++i) {
+        const MagicEntry& rook = ROOK_MAGIC_METADATA[i];
+        const MagicEntry& bishop = BISHOP_MAGIC_METADATA[i];
+        if (rook.offset != rookOffset || bishop.offset != bishopOffset) {
+            return false;
+        }
+        rookOffset += occupancyConfigurationCount(rook.mask);
+        bishopOffset += occupancyConfigurationCount(bishop.mask);
+    }
+
+    return rookOffset == ROOK_MAGIC_TABLE_SIZE &&
+           bishopOffset == BISHOP_MAGIC_TABLE_SIZE;
+}
+
+static_assert(testCompactMagicOffsets());
+static_assert(ROOK_MAGIC_TABLE_SIZE == 102400);
+static_assert(BISHOP_MAGIC_TABLE_SIZE == 5248);
+static_assert(ROOK_MAGIC_METADATA[A1].offset == 0);
+static_assert(ROOK_MAGIC_METADATA[B1].offset == 4096);
+static_assert(ROOK_MAGIC_METADATA[C1].offset == 6144);
+static_assert(BISHOP_MAGIC_METADATA[B1].offset == 64);
+static_assert(sizeof(CompactRookAttackTable) == 819200);
+static_assert(sizeof(CompactBishopAttackTable) == 41984);
+
 void testExhaustiveMagicAttacks(PieceType pieceType) {
     requireAttack(
         pieceType == ROOK || pieceType == BISHOP,
@@ -1643,6 +1672,27 @@ void testExhaustiveMagicAttacks(PieceType pieceType) {
                 "Magic attack table entry mismatch"
             );
 
+            const std::size_t compactIndex = entry.offset + index;
+            requireAttack(
+                compactIndex < (isRook ? ROOK_MAGIC_TABLE_SIZE
+                                       : BISHOP_MAGIC_TABLE_SIZE),
+                "Compact magic index out of bounds"
+            );
+
+            const Bitboard compactStored = isRook
+                ? COMPACT_ROOK_MAGIC_ATTACKS[compactIndex]
+                : COMPACT_BISHOP_MAGIC_ATTACKS[compactIndex];
+
+            requireAttack(compactStored == expected,
+                "Compact magic attack table entry mismatch");
+
+            const Bitboard compactActual = isRook
+                ? rookAttacksMagicCompact(square, occupied)
+                : bishopAttacksMagicCompact(square, occupied);
+
+            requireAttack(compactActual == expected,
+                "Compact magic attack lookup mismatch");
+
             // Verify the public lookup interface.
 
             const Bitboard actual = isRook
@@ -1672,6 +1722,13 @@ void testExhaustiveMagicAttacks(PieceType pieceType) {
                 noisyAttacks == expected,
                 "Magic attacks depend on irrelevant occupancy"
             );
+
+            const Bitboard compactNoisy = isRook
+                ? rookAttacksMagicCompact(square, noisyOccupancy)
+                : bishopAttacksMagicCompact(square, noisyOccupancy);
+
+            requireAttack(compactNoisy == expected,
+                "Compact attacks depend on irrelevant occupancy");
 
             ++checked;
 
@@ -1724,6 +1781,13 @@ void testRandomMagicAttacks() {
                 referenceBishopAttacks(square, occupied);
 
             const Bitboard queen = rook | bishop;
+
+            requireAttack(rookAttacksMagicCompact(square, occupied) == rook,
+                "Random compact rook attack mismatch");
+            requireAttack(bishopAttacksMagicCompact(square, occupied) == bishop,
+                "Random compact bishop attack mismatch");
+            requireAttack(queenAttacksMagicCompact(square, occupied) == queen,
+                "Random compact queen attack mismatch");
 
             requireAttack(
                 rookAttacksMagic(square, occupied) == rook,
@@ -1799,6 +1863,16 @@ void testMagicAttackBoundaries() {
         };
 
         for (const Bitboard occupied : occupancies) {
+            requireAttack(rookAttacksMagicCompact(square, occupied) ==
+                referenceRookAttacks(square, occupied),
+                "Compact rook boundary mismatch");
+            requireAttack(bishopAttacksMagicCompact(square, occupied) ==
+                referenceBishopAttacks(square, occupied),
+                "Compact bishop boundary mismatch");
+            requireAttack(queenAttacksMagicCompact(square, occupied) ==
+                referenceQueenAttacks(square, occupied),
+                "Compact queen boundary mismatch");
+
             requireAttack(
                 rookAttacksMagic(square, occupied) ==
                 referenceRookAttacks(square, occupied),
@@ -1894,13 +1968,11 @@ void runAttackTests() {
 
     // Magic bitboard tests
 
-testOccupancyIndexing();
+    testOccupancyIndexing();
+    testExhaustiveMagicAttacks(ROOK);
+    testExhaustiveMagicAttacks(BISHOP);
+    testRandomMagicAttacks();
+    testMagicAttackBoundaries();
 
-testExhaustiveMagicAttacks(ROOK);
-testExhaustiveMagicAttacks(BISHOP);
-
-testRandomMagicAttacks();
-testMagicAttackBoundaries();
-
-std::cout << "All magic bitboard tests passed.\n";
+    std::cout << "All fixed and compact magic bitboard tests passed.\n";
 }

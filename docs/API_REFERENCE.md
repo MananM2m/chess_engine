@@ -2237,6 +2237,7 @@ struct MagicEntry {
     Bitboard mask;
     Bitboard magic;
     int shift;
+    std::uint32_t offset = 0;
 };
 ```
 
@@ -2245,6 +2246,7 @@ struct MagicEntry {
 | `mask` | Relevant occupancy mask. |
 | `magic` | Unsigned 64-bit hash multiplier. |
 | `shift` | Number of lower product bits discarded. |
+| `offset` | Starting index of the square’s partition in its compact attack table. |
 
 `MagicTable` stores one metadata entry for each board square.
 
@@ -2471,6 +2473,7 @@ and independent coordinate-based reference implementations.
 | Test Function | Responsibility |
 |---|---|
 | `testMagicMetadata()` | Validates magic masks, multipliers, and shifts. |
+| `testCompactMagicOffsets()` | Validates partition offsets, coverage, and table sizes. |
 | `testOccupancyIndexing()` | Validates occupancy expansion, compression, and subset enumeration. |
 | `testExhaustiveMagicAttacks(PieceType)` | Validates magic collisions, table entries, and runtime lookup results. |
 | `testRandomMagicAttacks()` | Compares sliding attack algorithms under randomized occupancies. |
@@ -2500,6 +2503,29 @@ Randomized tests compare magic lookups with:
 
 Runtime correctness checks remain enabled in both Debug
 and Release configurations.
+
+## 18.10 Compact Magic Attack Tables
+
+| API | Description |
+|---|---|
+| `rookMagicTableSize()` | Compile-time sum of rook occupancy configuration counts. |
+| `bishopMagicTableSize()` | Compile-time sum of bishop occupancy configuration counts. |
+| `ROOK_MAGIC_TABLE_SIZE` | 102400 entries. |
+| `BISHOP_MAGIC_TABLE_SIZE` | 5248 entries. |
+| `CompactRookAttackTable` | Flat rook attack array. |
+| `CompactBishopAttackTable` | Flat bishop attack array. |
+| `generateCompactRookAttackTable(table)` | Populates a zero-initialized rook table in place. |
+| `generateCompactBishopAttackTable(table)` | Populates a zero-initialized bishop table in place. |
+| `COMPACT_ROOK_MAGIC_ATTACKS` | Immutable view of the compact rook table. |
+| `COMPACT_BISHOP_MAGIC_ATTACKS` | Immutable view of the compact bishop table. |
+| `rookAttacksMagicCompact(square, occupied)` | Returns rook attacks using the compact magic table. |
+| `bishopAttacksMagicCompact(square, occupied)` | Returns bishop attacks using the compact magic table. |
+| `queenAttacksMagicCompact(square, occupied)` | Union of compact rook and bishop attacks. |
+
+The absolute table index is `entry.offset + magicIndex(occupied, entry)`.
+Each square receives exactly as many slots as its relevant occupancy
+configuration count. Existing fixed-size attack tables and public
+production attack wrappers are retained.
 
 # Implementation Conventions
 
@@ -2566,4 +2592,3 @@ Independent coordinate-based reference implementations are used to validate
 optimized directional shifts and fill operations.
 
 ---
-
