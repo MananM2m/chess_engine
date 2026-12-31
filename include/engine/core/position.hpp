@@ -228,5 +228,63 @@ namespace chess {
                 hasValidEnPassantState();
         }
 
+        constexpr Bitboard attackersTo(
+            Square square,
+            Color attackingColor
+        ) const noexcept {
+            assert(isValidSquare(square));
+            assert(attackingColor < NUM_COLORS);
+
+            const Bitboard occupied = board_.occupancy();
+            const Bitboard queens = board_.pieces(attackingColor, QUEEN);
+
+            return
+                (pawnAttacks(oppositeColor(attackingColor), square) &
+                board_.pieces(attackingColor, PAWN)) |
+
+                (knightAttacks(square) &
+                board_.pieces(attackingColor, KNIGHT)) |
+
+                (kingAttacks(square) &
+                board_.pieces(attackingColor, KING)) |
+
+                (rookAttacks(square, occupied) &
+                (board_.pieces(attackingColor, ROOK) | queens)) |
+
+                (bishopAttacks(square, occupied) &
+                (board_.pieces(attackingColor, BISHOP) | queens));
+        }
+
+        constexpr bool isSquareAttacked(
+            Square square,
+            Color attackingColor
+        ) const noexcept {
+            return attackersTo(square, attackingColor) != EMPTY_BOARD;
+        }
+
+        constexpr bool isInCheck(Color color) const noexcept {
+            assert(color < NUM_COLORS);
+
+            const Bitboard king = board_.pieces(color, KING);
+            assert(hasSingleBit(king));
+
+            return isSquareAttacked(lsb(king), oppositeColor(color));
+        }
+
+        constexpr bool isInCheck() const noexcept {
+            return isInCheck(sideToMove());
+        }
+
+        constexpr bool isInDoubleCheck(Color color) const noexcept {
+            assert(color < NUM_COLORS);
+
+            const Bitboard king = board_.pieces(color, KING);
+            assert(hasSingleBit(king));
+
+            return countBits(
+                attackersTo(lsb(king), oppositeColor(color))
+            ) > 1;
+        }
+
     };
 }

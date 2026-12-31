@@ -2030,7 +2030,84 @@ void testEnPassantValidity() {
 
 } // namespace
 
+static_assert(!chess::Position::startingPosition().isInCheck());
+static_assert(!chess::Position::startingPosition().isInDoubleCheck(chess::WHITE));
+
+void testPositionAttacks() {
+    using namespace chess;
+
+    struct AttackCase {
+        std::string_view fen;
+        Square target;
+        Color color;
+        Bitboard expected;
+    };
+
+    constexpr AttackCase cases[] = {
+        {"k7/8/8/8/4q3/8/8/4K3 w - - 0 1", E1, BLACK, squareMask(E4)},
+        {"k7/8/8/8/1q6/8/8/4K3 w - - 0 1", E1, BLACK, squareMask(B4)},
+        {"k7/8/8/8/4q3/4P3/8/4K3 w - - 0 1", E1, BLACK, EMPTY_BOARD},
+        {"k7/8/8/8/1q6/2n5/8/4K3 w - - 0 1", E1, BLACK, EMPTY_BOARD},
+        {"k3r3/8/8/8/8/5n2/8/4K3 w - - 0 1", E1, BLACK,
+            squareMask(E8) | squareMask(F3)},
+        {"7k/8/8/3p1p2/8/3P1P2/8/K7 w - - 0 1", E4, WHITE,
+            squareMask(D3) | squareMask(F3)},
+        {"7k/8/8/3p1p2/8/3P1P2/8/K7 w - - 0 1", E4, BLACK,
+            squareMask(D5) | squareMask(F5)},
+        {"4k3/4n3/8/8/8/8/8/K3R3 w - - 0 1", F5, BLACK, squareMask(E7)},
+        {"7k/8/8/8/8/8/8/K7 w - - 0 1", G7, BLACK, squareMask(H8)},
+        {"7k/8/8/8/8/8/8/K7 w - - 0 1", B2, WHITE, squareMask(A1)},
+        {"7k/8/8/8/3R4/8/8/K7 w - - 0 1", D7, WHITE, squareMask(D4)},
+        {"7k/8/8/8/3B4/8/8/K7 w - - 0 1", G7, WHITE, squareMask(D4)},
+        {"7k/8/8/3R4/3R4/8/8/K7 w - - 0 1", D8, WHITE, squareMask(D5)},
+        {"7k/8/8/8/8/8/8/K7 w - - 0 1", D4, BLACK, EMPTY_BOARD}
+    };
+
+    for (const AttackCase& test : cases) {
+        Position position{};
+        checkValidity(position.setFEN(test.fen), "Attack test FEN rejected");
+
+        checkValidity(position.attackersTo(test.target, test.color) == test.expected,
+            "Incorrect attacker locations");
+
+        checkValidity(position.isSquareAttacked(test.target, test.color) ==
+                      (test.expected != EMPTY_BOARD), "Incorrect square attack state");
+    }
+
+    struct CheckCase {
+        std::string_view fen;
+        bool white;
+        bool black;
+        bool whiteDouble;
+        bool blackDouble;
+    };
+
+    constexpr CheckCase checks[] = {
+        {"k7/8/8/8/4q3/8/8/4K3 w - - 0 1", true, false, false, false},
+        {"k3r3/8/8/8/8/5n2/8/4K3 w - - 0 1", true, false, true, false},
+        {"4k3/8/5N2/8/8/8/8/K3R3 b - - 0 1", false, true, false, true},
+        {"4k3/8/8/8/8/8/4Q3/K7 b - - 0 1", false, true, false, false},
+        {"k7/8/8/8/4q3/4P3/8/4K3 w - - 0 1", false, false, false, false},
+        {"7k/8/8/8/8/8/8/K7 b - - 0 1", false, false, false, false}
+    };
+
+    for (const CheckCase& test : checks) {
+        Position position{};
+        checkValidity(position.setFEN(test.fen), "Check test FEN rejected");
+        checkValidity(position.isInCheck(WHITE) == test.white, "Incorrect white check state");
+        checkValidity(position.isInCheck(BLACK) == test.black, "Incorrect black check state");
+        checkValidity(position.isInDoubleCheck(WHITE) == test.whiteDouble,
+            "Incorrect white double-check state");
+        checkValidity(position.isInDoubleCheck(BLACK) == test.blackDouble,
+            "Incorrect black double-check state");
+        checkValidity(position.isInCheck() ==
+                      (position.sideToMove() == WHITE ? test.white : test.black),
+            "Incorrect side-to-move check state");
+    }
+}
+
 void runPositionValidityTests() {
+    testPositionAttacks();
     testPositionValidity();
     testAllKingSeparations();
     testAllPawnPlacements();

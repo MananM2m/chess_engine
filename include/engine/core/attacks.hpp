@@ -391,6 +391,56 @@ constexpr Bitboard queenAttacks(Square square, Bitboard occupied) noexcept {
            bishopAttacks(square, occupied);
 }
 
+template<PieceType P>
+constexpr Bitboard pieceAttacks(
+    Square square,
+    Bitboard occupied,
+    Color color
+) noexcept {
+    static_assert(P < NUM_PIECE_TYPES);
+    assert(isValidSquare(square));
+
+    if constexpr (P == PAWN) {
+        assert(color < NUM_COLORS);
+        return pawnAttacks(color, square);
+    } else if constexpr (P == KNIGHT) {
+        return knightAttacks(square);
+    } else if constexpr (P == BISHOP) {
+        return bishopAttacks(square, occupied);
+    } else if constexpr (P == ROOK) {
+        return rookAttacks(square, occupied);
+    } else if constexpr (P == QUEEN) {
+        return queenAttacks(square, occupied);
+    } else {
+        return kingAttacks(square);
+    }
+}
+
+constexpr Bitboard pieceAttacks(
+    PieceType pieceType,
+    Square square,
+    Bitboard occupied,
+    Color color
+) noexcept {
+    switch (pieceType) {
+        case PAWN:
+            return pieceAttacks<PAWN>(square, occupied, color);
+        case KNIGHT:
+            return pieceAttacks<KNIGHT>(square, occupied, color);
+        case BISHOP:
+            return pieceAttacks<BISHOP>(square, occupied, color);
+        case ROOK:
+            return pieceAttacks<ROOK>(square, occupied, color);
+        case QUEEN:
+            return pieceAttacks<QUEEN>(square, occupied, color);
+        case KING:
+            return pieceAttacks<KING>(square, occupied, color);
+        default:
+            assert(false && "Invalid piece type");
+            return EMPTY_BOARD;
+    }
+}
+
 constexpr Bitboard occupancyFromIndex(
     Bitboard index,
     Bitboard mask

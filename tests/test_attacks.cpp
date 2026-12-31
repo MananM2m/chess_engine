@@ -1926,8 +1926,69 @@ void testMagicAttackBoundaries() {
     );
 }
 
+static_assert(pieceAttacks<PAWN>(E4, EMPTY_BOARD, WHITE) ==
+              referencePawnAttacks(WHITE, E4));
+static_assert(pieceAttacks<KNIGHT>(A1, FULL_BOARD, BLACK) ==
+              referenceKnightAttacks(A1));
+static_assert(pieceAttacks<BISHOP>(D4, FULL_BOARD, WHITE) ==
+              referenceBishopAttacks(D4, FULL_BOARD));
+static_assert(pieceAttacks<ROOK>(D4, EMPTY_BOARD, BLACK) ==
+              referenceRookAttacks(D4, EMPTY_BOARD));
+static_assert(pieceAttacks<QUEEN>(H8, FULL_BOARD, WHITE) ==
+              referenceQueenAttacks(H8, FULL_BOARD));
+static_assert(pieceAttacks<KING>(E1, FULL_BOARD, BLACK) ==
+              referenceKingAttacks(E1));
+static_assert(pieceAttacks(PAWN, E4, EMPTY_BOARD, BLACK) ==
+              referencePawnAttacks(BLACK, E4));
+
+void testPieceAttacks() {
+    std::mt19937_64 rng(42);
+
+    for (int s = 0; s < BOARD_SIZE; ++s) {
+        const Square square = static_cast<Square>(s);
+
+        for (int i = 0; i < 102; ++i) {
+            const Bitboard occupied = i == 0 ? EMPTY_BOARD
+                                    : i == 1 ? FULL_BOARD
+                                             : rng();
+
+            for (const Color color : {WHITE, BLACK}) {
+                const std::array<Bitboard, NUM_PIECE_TYPES> expected = {
+                    referencePawnAttacks(color, square),
+                    referenceKnightAttacks(square),
+                    referenceBishopAttacks(square, occupied),
+                    referenceRookAttacks(square, occupied),
+                    referenceQueenAttacks(square, occupied),
+                    referenceKingAttacks(square)
+                };
+
+                const std::array<Bitboard, NUM_PIECE_TYPES> actual = {
+                    pieceAttacks<PAWN>(square, occupied, color),
+                    pieceAttacks<KNIGHT>(square, occupied, color),
+                    pieceAttacks<BISHOP>(square, occupied, color),
+                    pieceAttacks<ROOK>(square, occupied, color),
+                    pieceAttacks<QUEEN>(square, occupied, color),
+                    pieceAttacks<KING>(square, occupied, color)
+                };
+
+                for (int p = 0; p < NUM_PIECE_TYPES; ++p) {
+                    requireAttack(actual[p] == expected[p],
+                        "Template piece attack mismatch");
+                    requireAttack(
+                        pieceAttacks(static_cast<PieceType>(p),
+                                     square, occupied, color) == expected[p],
+                        "Runtime piece attack mismatch");
+                }
+            }
+        }
+    }
+}
+
 void runAttackTests() {
     std::cout << "Chess Engine - Attack Tests\n";
+
+    testPieceAttacks();
+    std::cout << "All unified piece attack tests passed.\n";
 
     // Pawn attacks
     testAllTwoPawnAttacks();
