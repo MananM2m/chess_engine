@@ -3,9 +3,7 @@
 #include "movelist.hpp"
 #include "engine/core/move.hpp"
 #include "engine/core/position.hpp"
-#include <array>
 #include <cassert>
-#include <array>
 
 namespace chess {
 

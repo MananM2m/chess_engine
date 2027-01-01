@@ -11,6 +11,7 @@ void runSquareStringTests();
 void runFENTests();
 void runMoveTests();
 void runMovegenTests();
+void runPerftTests();
 void runPositionValidityTests();
 void runAttackTests();
 
@@ -26,6 +27,7 @@ int main() {
     runFENTests();
     runMoveTests();
     runMovegenTests();
+    runPerftTests();
     runPositionValidityTests();
     runAttackTests();
 
