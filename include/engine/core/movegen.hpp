@@ -235,7 +235,19 @@ namespace chess {
         Position& position,
         MoveList& moves
     ) noexcept{
-        
+        moves.clear();
+        const Color color = position.sideToMove();
+        MoveList pLegal{};
+        generatePseudoLegalMoves(position,pLegal);
+
+        for(Move m : pLegal){
+            UndoState u{};
+            position.makeMove(m,u);
+            if(!position.isInCheck(color)){
+                moves.push(m);
+            }
+                position.unmakeMove(m,u);
+        }
     }
 
 }
