@@ -5,9 +5,10 @@ and eventually power an interactive browser interface.
 
 **Version 0.1.0 — In Development**
 
-The project currently implements a C++20 bitboard foundation and
-physical chessboard representation. The engine is under active
-development and is not yet capable of playing complete chess games.
+The project implements a C++20 bitboard chess core with attack detection,
+legal move generation, and reversible position transitions. Perft tests
+exercise the complete move-generation pipeline. Search, evaluation, and
+the interactive protocol are the next development milestones.
 
 ## Development Status
 
@@ -55,26 +56,38 @@ development and is not yet capable of playing complete chess games.
 - Constructive and destructive hash collision detection.
 - Deterministically seeded randomized magic number generation.
 - Standalone magic generation executable.
+- Compile-time integration of generated magic metadata.
+- Magic-indexed rook and bishop attack table generation.
+- In-place initialization of large static attack tables.
+- Immutable sliding attack table interfaces.
+- Constant-time multiplicative magic attack indexing.
+- Runtime rook, bishop, and queen magic attack lookup.
+- Independent magic collision validation.
+- Exhaustive magic attack verification infrastructure.
+- Randomized differential testing of four sliding attack algorithms.
+- Compact flat magic attack tables with per-square offsets.
+- Unified runtime and compile-time piece attack dispatch.
+- Reverse attack detection, check detection, and double-check detection.
+- Fixed-capacity move lists without dynamic allocation.
+- Pseudo-legal generation for every piece type and all special moves.
+- Color-aware castling, promotion, and en passant generation.
+- Reversible move execution with saved capture and historical state.
+- Legal move filtering through make/check/unmake.
+- Exact position restoration and randomized move-sequence regression tests.
+- Recursive perft and leaf-level bulk counting.
 
 ### In Progress
 
-- Magic multiplier integration.
-- Magic-indexed sliding attack table generation.
-- Optimized magic attack lookup.
-- Sliding attack correctness verification.
-- Sliding attack performance benchmarking.
-- Square attack detection.
-- Check and pin detection.
-- King-safety position validation.
+- Integration and cross-platform verification of the perft test suite.
+- UCI move serialization and perft divide verification.
+- Material and positional evaluation.
 
 ### Planned
 
-- Pseudo-legal and legal move generation.
-- Reversible move execution.
-- Perft validation.
-- Position evaluation.
-- Alpha-beta search and search optimizations.
+- Explicit game termination and draw adjudication.
+- Negamax and alpha-beta search.
 - UCI protocol support.
+- Sliding attack benchmarking, production algorithm selection, and PEXT.
 - Browser integration and experimental hardware acceleration.
 
 ## Objectives and design
@@ -120,8 +133,8 @@ and implementation decisions are available in:
 
 ## Build and Test
 
-The project is currently under active development and is not yet
-capable of playing complete chess games.
+The move-generation core supports legal chess moves, but the project
+does not yet choose moves autonomously or expose a complete UCI session.
 
 Requirements: C++20 and CMake 3.21 or newer.
 
@@ -130,6 +143,17 @@ cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
 ```
+### Perft validation
+
+The reference suite tests the starting position, Kiwipete, positions 3–6,
+the mirrored position 4, checkmate, and stalemate. Debug uses shallower
+depths on the larger positions; Release checks depth 4 for every case.
+Each run also verifies that the original position is restored.
+
+The reference implementation passed all 11,168,869 depth-four leaf nodes
+across these cases in Linux Release. Cross-platform verification of the
+new perft suite is pending.
+
 ### Magic Number Generation
 
 The project includes a standalone development executable for
@@ -155,7 +179,7 @@ execution.
 | --- | --- |
 | `include/engine/` | Public headers and shared definitions |
 | `src/` | Native entry point and module sources for the static library |
-| `tests/` | Smoke checks and future correctness tests |
+| `tests/` | Unit, differential, move generation, restoration, and perft tests |
 | `benchmarks/` | Benchmark runner and workload files |
 | `frontend/` | Reserved for the browser client |
 | `training/` | Reserved for NNUE training code |

@@ -10,6 +10,8 @@ void runBoardVisualizationTests();
 void runSquareStringTests();
 void runFENTests();
 void runMoveTests();
+void runMovegenTests();
+void runPerftTests();
 void runPositionValidityTests();
 void runAttackTests();
 
@@ -24,6 +26,8 @@ int main() {
     runSquareStringTests();
     runFENTests();
     runMoveTests();
+    runMovegenTests();
+    runPerftTests();
     runPositionValidityTests();
     runAttackTests();
 

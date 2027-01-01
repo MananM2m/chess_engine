@@ -2194,8 +2194,8 @@ using BishopAttackTable = std::array<
 
 | Function | Description |
 |---|---|
-| `generateRookAttackTable()` | Precomputes all relevant rook attack configurations. |
-| `generateBishopAttackTable()` | Precomputes all relevant bishop attack configurations. |
+| `generateRookAttackTable(RookAttackTable&)` | Populates the rook occupancy attack table in place. |
+| `generateBishopAttackTable(BishopAttackTable&)` | Populates the bishop occupancy attack table in place. |
 | `rookAttacksOccupancyLookup(Square, Bitboard)` | Retrieves rook attacks using occupancy compression. |
 | `bishopAttacksOccupancyLookup(Square, Bitboard)` | Retrieves bishop attacks using occupancy compression. |
 
@@ -2237,6 +2237,7 @@ struct MagicEntry {
     Bitboard mask;
     Bitboard magic;
     int shift;
+    std::uint32_t offset = 0;
 };
 ```
 
@@ -2245,6 +2246,7 @@ struct MagicEntry {
 | `mask` | Relevant occupancy mask. |
 | `magic` | Unsigned 64-bit hash multiplier. |
 | `shift` | Number of lower product bits discarded. |
+| `offset` | Starting index of the square’s partition in its compact attack table. |
 
 `MagicTable` stores one metadata entry for each board square.
 
@@ -2364,6 +2366,345 @@ occupancy masks, attack functions, and shift values.
 Magic-indexed attack table initialization and production magic
 lookup interfaces remain subsequent integration tasks.
 
+## 18.6 Magic Metadata Integration
+
+Generated magic multipliers are integrated into the per-square
+magic metadata tables.
+
+| Constant | Type | Entries |
+|---|---|---:|
+| `ROOK_MAGIC_METADATA` | `MagicTable` | 64 |
+| `BISHOP_MAGIC_METADATA` | `MagicTable` | 64 |
+
+Each metadata entry contains:
+
+- The relevant occupancy mask.
+- The generated magic multiplier.
+- The corresponding right shift.
+
+The metadata tables are generated at compile time and remain
+immutable throughout engine execution.
+
+## 18.7 Magic Attack Table Generation
+
+| Function | Return Type |
+|---|---|
+| `generateRookMagicAttackTable(RookAttackTable& table)` | `void` |
+| `generateBishopMagicAttackTable(BishopAttackTable& table)` | `void` |
+
+Magic attack table generation precomputes the attack bitboards
+associated with every relevant occupancy configuration.
+
+Attack bitboards are stored according to their multiplicative
+magic hash indices.
+
+The on-the-fly sliding attack algorithms provide reference
+attack results during initialization.
+
+Constructive collisions are permitted when multiple occupancy
+configurations produce identical attack bitboards.
+
+Destructive collisions are prohibited and checked through
+development assertions and exhaustive runtime validation.
+
+### Storage Representation
+
+```cpp
+struct SlidingMagicAttackTables {
+    RookAttackTable rook;
+    BishopAttackTable bishop;
+};
+```
+
+The structure owns the persistent rook and bishop magic attack tables.
+
+| Constant | Type | Storage |
+|---|---|---:|
+| `SLIDING_MAGIC_ATTACKS` | `SlidingMagicAttackTables` | 2304 KiB |
+| `ROOK_MAGIC_ATTACKS` | `const RookAttackTable&` | References existing storage |
+| `BISHOP_MAGIC_ATTACKS` | `const BishopAttackTable&` | References existing storage |
+
+The tables are initialized directly in static storage.
+
+In-place generation avoids large temporary stack allocations
+and reliance on compiler copy elision.
+
+The resulting tables are exposed through read-only references.
+
+## 18.8 Runtime Magic Attack Lookup
+
+| Function | Return Type |
+|---|---|
+| `rookAttacksMagic(Square square, Bitboard occupied)` | `Bitboard` |
+| `bishopAttacksMagic(Square square, Bitboard occupied)` | `Bitboard` |
+| `queenAttacksMagic(Square square, Bitboard occupied)` | `Bitboard` |
+
+The magic lookup interfaces retrieve precomputed attack bitboards
+using the source square and multiplicative occupancy hash.
+
+Runtime rook and bishop attack retrieval requires:
+
+- Relevant occupancy masking.
+- Unsigned 64-bit multiplication.
+- Right shifting.
+- Attack table access.
+
+Iterative occupancy compression and directional ray traversal
+are eliminated from the runtime lookup path.
+
+Queen magic attacks combine the corresponding rook and bishop
+magic attack bitboards.
+
+### General Properties
+
+- The first occupied square along each ray is included.
+- Squares beyond the first occupied square are excluded.
+- The source square is excluded.
+- Irrelevant occupancy bits do not affect attack results.
+- Friendly and enemy blockers are treated identically.
+- Individual move legality is handled separately.
+
+## 18.9 Magic Attack Verification
+
+Magic attack verification uses compile-time assertions,
+exhaustive occupancy enumeration, randomized differential testing,
+and independent coordinate-based reference implementations.
+
+| Test Function | Responsibility |
+|---|---|
+| `testMagicMetadata()` | Validates magic masks, multipliers, and shifts. |
+| `testCompactMagicOffsets()` | Validates partition offsets, coverage, and table sizes. |
+| `testOccupancyIndexing()` | Validates occupancy expansion, compression, and subset enumeration. |
+| `testExhaustiveMagicAttacks(PieceType)` | Validates magic collisions, table entries, and runtime lookup results. |
+| `testRandomMagicAttacks()` | Compares sliding attack algorithms under randomized occupancies. |
+| `testMagicAttackBoundaries()` | Verifies boundary conditions and occupancy independence. |
+
+### Test Coverage
+
+| Category | Configurations |
+|---|---:|
+| Rook magic metadata | 64 |
+| Bishop magic metadata | 64 |
+| Rook occupancy configurations | 102400 |
+| Bishop occupancy configurations | 5248 |
+| Total exhaustive occupancy configurations | 107648 |
+| Randomized occupancy configurations | 500000 |
+| Boundary occupancy configurations | 512 |
+
+The exhaustive tests independently verify that no destructive
+magic collisions occur.
+
+Randomized tests compare magic lookups with:
+
+- Independent coordinate-based reference algorithms.
+- On-the-fly directional traversal.
+- Ray lookup attacks.
+- Occupancy-indexed attack lookup.
+
+Runtime correctness checks remain enabled in both Debug
+and Release configurations.
+
+## 18.10 Compact Magic Attack Tables
+
+| API | Description |
+|---|---|
+| `rookMagicTableSize()` | Compile-time sum of rook occupancy configuration counts. |
+| `bishopMagicTableSize()` | Compile-time sum of bishop occupancy configuration counts. |
+| `ROOK_MAGIC_TABLE_SIZE` | 102400 entries. |
+| `BISHOP_MAGIC_TABLE_SIZE` | 5248 entries. |
+| `CompactRookAttackTable` | Flat rook attack array. |
+| `CompactBishopAttackTable` | Flat bishop attack array. |
+| `generateCompactRookAttackTable(table)` | Populates a zero-initialized rook table in place. |
+| `generateCompactBishopAttackTable(table)` | Populates a zero-initialized bishop table in place. |
+| `COMPACT_ROOK_MAGIC_ATTACKS` | Immutable view of the compact rook table. |
+| `COMPACT_BISHOP_MAGIC_ATTACKS` | Immutable view of the compact bishop table. |
+| `rookAttacksMagicCompact(square, occupied)` | Returns rook attacks using the compact magic table. |
+| `bishopAttacksMagicCompact(square, occupied)` | Returns bishop attacks using the compact magic table. |
+| `queenAttacksMagicCompact(square, occupied)` | Union of compact rook and bishop attacks. |
+
+The absolute table index is `entry.offset + magicIndex(occupied, entry)`.
+Each square receives exactly as many slots as its relevant occupancy
+configuration count. Existing fixed-size attack tables and public
+production attack wrappers are retained.
+
+# 19. Unified Attack Dispatch and Attack Detection
+
+## 19.1 Piece Attack Dispatch
+
+File: `include/engine/core/attacks.hpp`
+
+| API | Description |
+|---|---|
+| `pieceAttacks(PieceType, Square, Bitboard, Color)` | Runtime dispatch to the appropriate piece attack function. |
+| `pieceAttacks<P>(Square, Bitboard, Color)` | Compile-time dispatch using a piece-type template argument. |
+
+Occupancy is required for sliding pieces. Color determines pawn direction
+and is otherwise unused. The template rejects invalid piece types at
+compile time. The existing attack functions remain the implementation
+and return attacks, not legal destinations.
+
+## 19.2 Position Attack Queries
+
+File: `include/engine/core/position.hpp`
+
+| API | Description |
+|---|---|
+| `attackersTo(Square, Color) const` | Returns source squares of all pieces of the specified color attacking a target. |
+| `isSquareAttacked(Square, Color) const` | Tests whether at least one such attacker exists. |
+| `isInCheck(Color) const` | Tests whether the specified color's king is attacked. |
+| `isInCheck() const` | Tests the current side to move. |
+| `isInDoubleCheck(Color) const` | Tests whether at least two enemy pieces attack the specified king. |
+
+Attack queries use total occupancy, reversed pawn attack directions,
+and orthogonal/diagonal slider groups that include queens. Querying
+empty targets is supported. Pinned pieces still count as attackers.
+King-check queries require a valid color and exactly one king of that color.
+
+# 20. Move Lists and Pseudo-Legal Moves
+
+## 20.1 MoveList
+
+File: `include/engine/core/movelist.hpp`
+
+`MoveList` owns a fixed-capacity `std::array<Move, MAX_MOVES>`
+and an active-element count. No dynamic allocation is required.
+
+| API | Description |
+|---|---|
+| `push(Move)` | Appends a move; requires unused capacity. |
+| `clear()` | Resets the active count without overwriting storage. |
+| `size() const` | Returns the number of active moves. |
+| `empty() const` | Tests whether the active count is zero. |
+| `operator[](int) const` | Returns a const reference to an active move; requires a valid index. |
+| `begin() const` | Returns a pointer to the first active element. |
+| `end() const` | Returns a pointer one past the final active element. |
+
+## 20.2 Move Generation
+
+File: `include/engine/core/movegen.hpp`
+
+| API | Description |
+|---|---|
+| `generatePieceMoves<P>(const Position&, MoveList&)` | Appends pseudo-legal moves for non-pawn piece type P. |
+| `generatePawnPushes(const Position&, MoveList&)` | Appends single pushes, double pushes, and quiet promotions. |
+| `generatePawnCaptures(const Position&, MoveList&)` | Appends diagonal captures and capture promotions. |
+| `generateEnPassantMoves(const Position&, MoveList&)` | Appends en passant candidates for friendly pawns. |
+| `generatePawnMoves(const Position&, MoveList&)` | Combines pawn pushes, captures, and en passant. |
+| `generateCastlingMoves(const Position&, MoveList&)` | Appends valid castling candidates for both sides of the board. |
+| `generatePseudoLegalMoves(const Position&, MoveList&)` | Clears the output and generates all candidate moves for the side to move. |
+
+Individual generators append without clearing the supplied list.
+The unified generator clears the output. Non-pawn destinations exclude
+friendly pieces and enemy king captures. Promotion destinations
+generate four moves with distinct flags.
+
+Castling additionally checks rights, piece placement, empty path squares,
+and enemy attacks along the king's path. Other candidates may expose
+their own king to check and are filtered by the legal generator.
+
+# 21. Reversible Move Execution and Legal Move Generation
+
+## 21.1 UndoState
+
+File: `include/engine/core/undo.hpp`
+
+| Member | Type | Stored information |
+|---|---|---|
+| `capturedPiece` | `Piece` | Captured piece or NO_PIECE. |
+| `capturedSquare` | `Square` | Actual capture square or NO_SQUARE. |
+| `castlingRights` | `CastlingRights` | Previous castling rights. |
+| `enPassantSquare` | `Square` | Previous en passant target. |
+| `halfmoveClock` | `int` | Previous halfmove clock. |
+| `fullmoveNumber` | `int` | Previous fullmove number. |
+
+## 21.2 Position State Transitions
+
+| API | Description |
+|---|---|
+| `updateCastlingRights(Move)` | Removes affected rights using pre-move piece placement. |
+| `makeMove(Move, UndoState&)` | Saves historical state and executes a generated pseudo-legal move. |
+| `unmakeMove(Move, const UndoState&)` | Exactly reverses a previously made move using the matching undo record. |
+
+Move execution handles quiet moves, captures, double pawn pushes,
+both castling types, en passant, and all promotions. It also updates
+castling rights, en passant targets, clocks, and side to move.
+
+Callers must supply a generated pseudo-legal move and the matching
+undo record. These functions do not independently validate arbitrary
+external moves or check the moving king's safety.
+
+## 21.3 Legal Generation
+
+```cpp
+constexpr void generateLegalMoves(
+    Position& position,
+    MoveList& moves
+) noexcept;
+```
+
+Clears the output, generates pseudo-legal moves, applies each move,
+checks the original moving color's king, and restores the position.
+Only candidates that leave their own king safe are retained.
+The original position is preserved on return.
+
+A position with no legal moves is checkmate if the side to move is in
+check, otherwise stalemate. A dedicated game-status and draw-adjudication
+interface remains planned.
+
+# 22. Perft and Move Serialization
+
+## 22.1 Perft
+
+File: `include/engine/core/perft.hpp`
+
+```cpp
+inline std::uint64_t perft(Position& position, int depth) noexcept;
+```
+
+Counts legal move sequences reaching exactly the specified depth.
+Depth must be nonnegative; depth zero returns one. Depth one may
+return the legal move-list size directly. Every explored move is
+undone before returning. A checkmated or stalemated position contributes
+zero nodes at positive depth. Draw rules are deliberately excluded.
+
+## 22.2 Reference Test Coverage
+
+File: `tests/test_perft.cpp`
+
+| Reference position | Depth 3 | Depth 4 |
+|---|---:|---:|
+| Starting position | 8,902 | 197,281 |
+| Kiwipete | 97,862 | 4,085,603 |
+| Position 3 | 2,812 | 43,238 |
+| Position 4 | 9,467 | 422,333 |
+| Position 4 mirrored | 9,467 | 422,333 |
+| Position 5 | 62,379 | 2,103,487 |
+| Position 6 | 89,890 | 3,894,594 |
+| Checkmate | 0 | 0 |
+| Stalemate | 0 | 0 |
+
+Reference: [Chess Programming Wiki perft results](https://www.chessprogramming.org/Perft_Results).
+
+The suite compares expected and actual node counts and verifies FEN
+restoration after each call. Debug uses reduced depths for the larger
+positions. Release checks all depth-four cases, totaling 11,168,869
+leaf nodes. Both configurations passed with the corrected development
+implementation on Linux; cross-platform integration remains pending.
+
+## 22.3 Move Serialization and Perft Divide
+
+Interfaces prepared during the perft development milestone:
+
+| API | Description |
+|---|---|
+| `Move::toUCI() const` | Serializes source and destination in lowercase coordinate notation, appends a lowercase promotion character when needed, and uses 0000 for a null move. |
+| `perftDivide(Position&, int, std::ostream&)` | Prints descendant counts for each legal root move and returns the total. Requires positive depth and preserves the position. |
+
+Castling is serialized using the king's source and destination squares.
+En passant and ordinary captures use normal source/destination notation.
+The serializer does not include internal capture or special-move flags.
+Local integration and testing of these interfaces remain pending.
+
 # Implementation Conventions
 
 ## Coordinate System
@@ -2421,7 +2762,9 @@ implementations.
 | `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, fill operations, bit scanning, isolation, extraction, reconstruction, and predicate validation |
 | `tests/test_board.cpp` | Board representation, piece accessors, occupancy, mutation, consistency, copying, exhaustive movement testing, and randomized differential testing. |
 | `tests/test_position.cpp` | Position initialization, game-state access and mutation, castling rights, en passant state, copying, resetting, and state independence. |
-| `tests/test_attacks.cpp` | Non-sliding attack generation, alternative algorithm verification, attack lookup tables, exhaustive boundary testing, randomized differential testing, and mathematical attack properties. |
+| `tests/test_attacks.cpp` | Attack generation, alternative algorithms, lookup tables, boundary tests, differential testing, and unified dispatch. |
+| `tests/test_movegen.cpp` | MoveList, pawn and non-pawn generation, castling, make/unmake, and randomized restoration tests. |
+| `tests/test_perft.cpp` | Published node counts, terminal positions, and recursive state restoration. |
 
 Runtime visualization is used to verify bitboard display output.
 
@@ -2429,4 +2772,3 @@ Independent coordinate-based reference implementations are used to validate
 optimized directional shifts and fill operations.
 
 ---
-

@@ -2,7 +2,7 @@
 
 ## Current Build
 
-CMake builds the static library `chess_core` and links it into three
+CMake builds the static library `chess_core` and links it into four
 independent executables:
 
 | Target | Responsibility |
@@ -22,11 +22,10 @@ flowchart TD
 The core library remains independent of the application entry point,
 test runner, and benchmark runner.
 
-Implemented components currently include fundamental types, board
-constants, bitboard operations, bit scanning, population counting,
-and physical board representation.
-
-Other modules remain under development.
+Implemented components include fundamental types, bitboards, board and
+position representation, move encoding, attack generation, attack
+detection, legal move generation, and reversible move execution. Perft
+provides integration validation before the evaluation and search phases.
 
 ## Implemented Core Architecture
 
@@ -98,9 +97,8 @@ solely for determining castling eligibility and en passant targets.
 Position currently supports independent state construction,
 structural validation, copying, and resetting.
 
-Legal state transitions, automatic castling rights updates,
-en passant target expiration, and reversible move execution
-will be implemented in subsequent development phases.
+Position supports reversible game-state transitions, automatic castling
+rights updates, en passant target expiration, and move clock updates.
 
 This architecture also provides the internal representation
 required to support all six fields of FEN notation.
@@ -130,8 +128,9 @@ game-state consistency checks.
 Validation employs short-circuit evaluation to terminate
 immediately when a constraint fails.
 
-King-safety validation will be integrated after the
-implementation of attack generation.
+King safety is enforced during legal move generation. Position validity
+remains a separate structural check and does not prove historical
+reachability or validate each candidate move.
 
 Complete historical reachability analysis is outside the
 scope of the current validation system.
@@ -318,6 +317,135 @@ The executable outputs reusable C++ hexadecimal constants.
 The generated constants eliminate the need to rediscover magic
 numbers during ordinary engine initialization.
 
+### Magic Attack Table Initialization
+
+Generated magic multipliers are integrated into compile-time
+per-square metadata tables.
+
+Magic attack tables are initialized using exhaustive relevant
+occupancy configurations and existing on-the-fly sliding
+attack algorithms.
+
+The resulting attack bitboards are stored according to their
+multiplicative magic hash indices.
+
+Constructive collisions allow multiple occupancy configurations
+with identical attack results to share a table entry.
+
+The initialization process verifies that conflicting attack
+results do not share a magic index.
+
+### Static Attack Table Storage
+
+Large sliding attack tables are initialized directly in
+persistent static storage.
+
+Separate storage structures own the occupancy-indexed and
+magic-indexed attack tables:
+
+- `SlidingAttackTables`
+- `SlidingMagicAttackTables`
+
+Table generation functions populate existing objects through
+references rather than returning large arrays by value.
+
+This approach avoids excessive stack allocation and ensures
+initialization does not depend on compiler copy elision.
+
+The storage objects are exposed through read-only references
+for runtime attack retrieval.
+
+### Runtime Magic Lookup
+
+Magic lookup combines square-specific metadata with the
+current board occupancy to compute an attack table index.
+
+The runtime lookup path consists of:
+
+1. Masking irrelevant occupancy bits.
+2. Multiplying by the square-specific magic multiplier.
+3. Extracting the relevant upper product bits.
+4. Retrieving the corresponding precomputed attack bitboard.
+
+The lookup path requires no directional traversal, iterative
+occupancy compression, or bit scanning.
+
+Queen attacks combine rook and bishop magic lookup results.
+
+### Sliding Attack Memory Footprint
+
+Multiple sliding attack implementations coexist to support
+correctness verification and comparative performance research.
+
+| Table | Storage |
+|---|---:|
+| Non-sliding attack tables | 2 KiB |
+| Directional ray tables | 4 KiB |
+| Relevant occupancy mask tables | 1 KiB |
+| Rook occupancy attack tables | 2048 KiB |
+| Bishop occupancy attack tables | 256 KiB |
+| Rook magic attack tables | 2048 KiB |
+| Bishop magic attack tables | 256 KiB |
+| Total attack bitboard storage | 4615 KiB |
+
+Additional memory is required for magic metadata, generated
+multipliers, and implementation-specific alignment.
+
+Fixed-size sliding attack tables prioritize implementation
+simplicity and independent algorithm comparison.
+
+Future compact storage will allocate square-specific table
+segments based on their relevant occupancy configuration counts.
+
+### Sliding Attack Correctness Strategy
+
+The attack subsystem maintains independent coordinate-based
+reference implementations for differential verification.
+
+Magic validation covers:
+
+- Metadata consistency.
+- Occupancy expansion and compression.
+- Hash index bounds.
+- Constructive and destructive collisions.
+- Precomputed table contents.
+- Runtime attack lookups.
+- Irrelevant occupancy independence.
+- Source square independence.
+- Empty-board and full-board conditions.
+
+Exhaustive verification covers all 107648 relevant rook and
+bishop occupancy configurations.
+
+Randomized testing compares alternative attack generation
+algorithms across multiple occupancy densities.
+
+Production algorithm selection will follow correctness
+verification and performance benchmarking.
+
+### Compact Magic Attack Storage
+
+Each square owns a contiguous partition of a flat attack table,
+sized according to its relevant occupancy mask. Compile-time
+metadata stores the starting offset of each partition, and runtime
+lookups add that offset to the local magic index.
+
+| Storage | Fixed magic tables | Compact magic tables |
+|---|---:|---:|
+| Rook | 2048 KiB | 800 KiB |
+| Bishop | 256 KiB | 41 KiB |
+| Total | 2304 KiB | 841 KiB |
+
+The compact attack payload is approximately 63.5% smaller.
+Tables are initialized directly in static storage to avoid large
+stack temporaries. Fixed-size and occupancy-indexed implementations
+remain available for future benchmarking, so the reduction describes
+the compact representation rather than total engine allocation.
+
+Exhaustive differential tests validate every relevant configuration,
+partition boundaries, and independence from irrelevant occupancy bits.
+Further performance research is deferred until a playable engine exists.
+
 ### Sliding Attack Performance Engineering
 
 The sliding attack implementations enable comparative evaluation
@@ -343,6 +471,103 @@ Future experiments will investigate:
 
 Production implementation selection will follow correctness
 verification and representative benchmarking.
+
+### Unified Attack Dispatch and Attack Detection
+
+Runtime piece dispatch and compile-time templated dispatch expose a
+common attack interface without duplicating specialized attack algorithms.
+Pawn attacks depend on color; sliding attacks depend on occupancy.
+
+`Position::attackersTo` identifies attacking source squares by generating
+reverse attacks from the target and intersecting them with the selected
+color's piece bitboards. Pawn attack directions are reversed. Queens
+participate in both orthogonal and diagonal attack sets.
+
+Attack detection includes pinned pieces and may query empty squares.
+`isSquareAttacked`, `isInCheck`, and `isInDoubleCheck` reuse the same
+attacker set rather than duplicating attack logic.
+
+### Move List and Pseudo-Legal Generation
+
+`MoveList` stores up to MAX_MOVES moves in a fixed-size array with a
+separate active count. Insertion, clearing, indexing, and iteration
+require no heap allocation.
+
+Non-pawn generators use the existing piece-specific attack functions,
+exclude friendly destinations and enemy king captures, and classify
+the remaining destinations as quiet moves or captures.
+
+Pawn generation separately handles single and double pushes, diagonal
+captures, four promotion choices per promotion destination, and en passant.
+The current implementation iterates individual pawns for clarity.
+
+Castling validates rights, original king and rook placement, intervening
+empty squares, and enemy attacks on the king's starting, transit, and
+destination squares. Attacks on the queenside b-file square or rook
+alone do not prevent castling.
+
+Individual generators append to a move list. The unified pseudo-legal
+generator clears its output list before invoking them.
+
+### Reversible Move Execution
+
+`Position::makeMove` accepts generated pseudo-legal moves and updates
+the board and game state without enforcing king safety. `UndoState`
+records the captured piece and its square, previous castling rights,
+en passant target, halfmove clock, and fullmove number.
+
+Captures remove the victim before relocating the moving piece. En passant
+records a capture square different from the destination. Promotions
+replace the pawn; castling relocates the rook as well as the king.
+
+Castling rights are removed when the king or an original rook moves,
+or when an original rook is captured. Double pushes establish en passant
+targets; other moves clear them. Pawn moves and captures reset the
+halfmove clock. Black moves increment the fullmove number.
+
+`unmakeMove` restores pieces and all recorded state, including the
+original side to move. It handles all move flags and permits the same
+position object to be reused during recursive search.
+
+### Legal Move Generation
+
+```mermaid
+flowchart TD
+    A[Generate pseudo-legal candidates] --> B[Save moving color and make candidate]
+    B --> C{Moving king is attacked?}
+    C -->|No| D[Append legal move]
+    C -->|Yes| E[Reject move]
+    D --> F[Unmake candidate]
+    E --> F
+    F --> G{More candidates?}
+    G -->|Yes| B
+    G -->|No| H[Return legal list]
+```
+
+This approach correctly handles pins, checks, double checks, discovered
+checks, and illegal en passant discovered attacks without specialized
+pin masks. Castling path safety is checked during candidate generation.
+Every candidate is undone, whether legal or illegal.
+
+### Perft Validation
+
+Perft recursively counts legal move sequences at exactly the requested
+depth, using a 64-bit node count. Depth zero returns one leaf. At depth
+one, the size of the legal move list is the node count.
+
+The regression suite checks published reference counts, mirrored
+positions, checkmate, stalemate, and preservation of the original
+position after traversal. Perft deliberately does not adjudicate
+repetition or the fifty-move rule.
+
+Perft divide is a diagnostic extension that reports each root move
+in UCI notation with its descendant count. This isolates mismatches
+to a particular branch and prepares reusable move serialization for
+the future UCI adapter.
+
+The reference perft suite passed in Linux Debug and Release using the
+corrected development implementations. Cross-platform verification
+of the new perft suite is pending.
 
 ## Performance Engineering Strategy
 
@@ -377,8 +602,8 @@ for future FPGA-based attack generation experiments.
 | Module | Responsibility |
 | --- | --- |
 | Shared headers | Keep common value types in `types.hpp` and fixed definitions in `constants.hpp`. |
-| Core | Bitboards represent sets of squares. Board tracks piece placement. Position adds the side to move, castling rights, en passant state and clocks. Position will handle FEN and reversible state changes. |
-| Moves | Move describes a transition. Attacks computes controlled squares. Move generation builds candidates and enforces legality. |
+| Core | Bitboards represent sets of squares. Board tracks piece placement. Position handles FEN, historical game state, and reversible state changes. |
+| Moves | Move describes a transition. Attacks computes controlled squares. MoveList stores candidates; move generation enforces legality through make/check/unmake. |
 | Search | Negamax explores legal continuations with alpha-beta bounds. Move ordering prioritizes candidates. Quiescence extends tactical lines. The transposition table caches search results by position key. |
 | Evaluation | Combine material and piece-square tables into a score for search. Keep scoring independent of tree traversal so NNUE can later use the same score convention. |
 | Utilities | Zobrist keys identify positions for caching. A monotonic timer supports search budgets and benchmarks. |

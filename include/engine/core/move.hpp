@@ -84,6 +84,24 @@ namespace chess {
             if(!isPromotion()){return NO_PIECE_TYPE;}
             return(PieceType((flag() & 3)+1));
         }
+
+        std::string toUCI() const{
+            if(isNull()){return "0000";}
+            std::string ret = "";
+            ret += squareToString(from());
+            ret += squareToString(to());
+
+            if(isPromotion()){
+                switch(promotionType()){
+                    case QUEEN: ret += "q";
+                    case ROOK: ret += "r";
+                    case KNIGHT: ret += "n";
+                    case BISHOP: ret += "b";
+                }
+            }
+
+            return ret;
+        }
     };
 
 }
