@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 #include <algorithm>
+#include "engine/core/undo.hpp"
+#include "engine/core/move.hpp"
 
 namespace chess {
     class Position{
@@ -286,5 +288,87 @@ namespace chess {
             ) > 1;
         }
 
+        constexpr void updateCastlingRights(Move move) noexcept{
+            const Square from = move.from();
+            const Square to = move.to();
+            const Piece piece = board_.pieceAt(from);
+
+            switch(piece){
+                case W_KING: removeCastlingRights(WHITE_CASTLING);
+                case B_KING: removeCastlingRights(BLACK_CASTLING);
+                case W_ROOK:
+                    if(from == H1){removeCastlingRights(WHITE_KINGSIDE_CASTLING);}
+                    if(from == A1){removeCastlingRights(WHITE_QUEENSIDE_CASTLING);}
+                case B_ROOK:
+                    if(from == H8){removeCastlingRights(BLACK_KINGSIDE_CASTLING);}
+                    if(from == A8){removeCastlingRights(BLACK_QUEENSIDE_CASTLING);}
+            }
+
+            if(!move.isCapture()){return;}
+            const Piece captured = board_.pieceAt(to);
+            if(captured != W_ROOK || captured != B_ROOK){return;}
+            switch(to){
+                case A1: removeCastlingRights(WHITE_QUEENSIDE_CASTLING);
+                case H1: removeCastlingRights(WHITE_KINGSIDE_CASTLING);
+                case A8: removeCastlingRights(BLACK_QUEENSIDE_CASTLING);
+                case H8: removeCastlingRights(BLACK_KINGSIDE_CASTLING);
+            }
+        }
+
+        constexpr void makeMove(
+            Move move,
+            UndoState& undo
+        ) noexcept{
+            const Square from = move.from();
+            const Square to = move.to();
+            const Piece piece = board_.pieceAt(from);
+            const MoveFlag flag = move.flag();
+
+            switch(flag){
+                case QUIET_MOVE:
+                    board_.movePiece(from,to);
+                case CAPTURE:
+                    board_.removePiece(to);
+                    board_.movePiece(from, to);
+                case DOUBLE_PAWN_PUSH:
+                    board_.movePiece(from, to);
+                case KING_CASTLE:
+                    if(sideToMove() == WHITE){
+                        assert(hasCastlingRights(WHITE_KINGSIDE_CASTLING));
+                        board_.movePiece(H1,F1);
+                        board_.movePiece(from,to);
+                    }else{
+                        assert(hasCastlingRights(BLACK_KINGSIDE_CASTLING));
+                        board_.movePiece(H8,F8);
+                        board_.movePiece(from,to);
+                    }
+                case QUEEN_CASTLE:
+                    if(sideToMove() == WHITE){
+                        assert(hasCastlingRights(WHITE_QUEENSIDE_CASTLING));
+                        board_.movePiece(A1,D1);
+                        board_.movePiece(from,to);
+                    }else{
+                        assert(hasCastlingRights(BLACK_QUEENSIDE_CASTLING));
+                        board_.movePiece(A8,D8);
+                        board_.movePiece(from,to);
+                    }
+                case EN_PASSANT:
+                    board_.movePiece(from,to);
+                    const Square pawn = static_cast<Square>(sideToMove() == WHITE ? to-8 : to+8);
+                    board_.removePiece(pawn);
+            }
+
+            if(move.isPromotion()){
+                const PieceType promotion = move.promotionType();
+                if(move.isCapture()){
+                    board_.removePiece(to);
+                    board_.removePiece(from);
+                    board_.putPiece(makePiece(sideToMove(),promotion),to);
+                    return;
+                }
+                board_.removePiece(from);
+                board_.putPiece(makePiece(sideToMove(),promotion),to);
+            }
+        }
     };
 }
