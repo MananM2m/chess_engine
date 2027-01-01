@@ -288,87 +288,200 @@ namespace chess {
             ) > 1;
         }
 
-        constexpr void updateCastlingRights(Move move) noexcept{
+        constexpr void updateCastlingRights(Move move) noexcept {
             const Square from = move.from();
             const Square to = move.to();
             const Piece piece = board_.pieceAt(from);
 
-            switch(piece){
-                case W_KING: removeCastlingRights(WHITE_CASTLING);
-                case B_KING: removeCastlingRights(BLACK_CASTLING);
-                case W_ROOK:
-                    if(from == H1){removeCastlingRights(WHITE_KINGSIDE_CASTLING);}
-                    if(from == A1){removeCastlingRights(WHITE_QUEENSIDE_CASTLING);}
-                case B_ROOK:
-                    if(from == H8){removeCastlingRights(BLACK_KINGSIDE_CASTLING);}
-                    if(from == A8){removeCastlingRights(BLACK_QUEENSIDE_CASTLING);}
+            if (piece == W_KING) {
+                removeCastlingRights(WHITE_CASTLING);
+            } else if (piece == B_KING) {
+                removeCastlingRights(BLACK_CASTLING);
+            }
+            if (piece == W_ROOK) {
+                if (from == H1) {
+                    removeCastlingRights(WHITE_KINGSIDE_CASTLING);
+                }
+                if (from == A1) {
+                    removeCastlingRights(WHITE_QUEENSIDE_CASTLING);
+                }
+            }
+            if (piece == B_ROOK) {
+                if (from == H8) {
+                    removeCastlingRights(BLACK_KINGSIDE_CASTLING);
+                }
+                if (from == A8) {
+                    removeCastlingRights(BLACK_QUEENSIDE_CASTLING);
+                }
+            }
+            if (!move.isCapture()) {
+                return;
             }
 
-            if(!move.isCapture()){return;}
             const Piece captured = board_.pieceAt(to);
-            if(captured != W_ROOK || captured != B_ROOK){return;}
-            switch(to){
-                case A1: removeCastlingRights(WHITE_QUEENSIDE_CASTLING);
-                case H1: removeCastlingRights(WHITE_KINGSIDE_CASTLING);
-                case A8: removeCastlingRights(BLACK_QUEENSIDE_CASTLING);
-                case H8: removeCastlingRights(BLACK_KINGSIDE_CASTLING);
+
+            if (captured == W_ROOK) {
+                if (to == H1) {
+                    removeCastlingRights(WHITE_KINGSIDE_CASTLING);
+                }
+                if (to == A1) {
+                    removeCastlingRights(WHITE_QUEENSIDE_CASTLING);
+                }
+            }
+            if (captured == B_ROOK) {
+                if (to == H8) {
+                    removeCastlingRights(BLACK_KINGSIDE_CASTLING);
+                }
+                if (to == A8) {
+                    removeCastlingRights(BLACK_QUEENSIDE_CASTLING);
+                }
             }
         }
 
         constexpr void makeMove(
             Move move,
             UndoState& undo
-        ) noexcept{
+        ) noexcept {
+            assert(!move.isNull());
+
             const Square from = move.from();
             const Square to = move.to();
-            const Piece piece = board_.pieceAt(from);
+            const Color color = sideToMove();
             const MoveFlag flag = move.flag();
 
-            switch(flag){
-                case QUIET_MOVE:
-                    board_.movePiece(from,to);
-                case CAPTURE:
-                    board_.removePiece(to);
-                    board_.movePiece(from, to);
-                case DOUBLE_PAWN_PUSH:
-                    board_.movePiece(from, to);
-                case KING_CASTLE:
-                    if(sideToMove() == WHITE){
-                        assert(hasCastlingRights(WHITE_KINGSIDE_CASTLING));
-                        board_.movePiece(H1,F1);
-                        board_.movePiece(from,to);
-                    }else{
-                        assert(hasCastlingRights(BLACK_KINGSIDE_CASTLING));
-                        board_.movePiece(H8,F8);
-                        board_.movePiece(from,to);
-                    }
-                case QUEEN_CASTLE:
-                    if(sideToMove() == WHITE){
-                        assert(hasCastlingRights(WHITE_QUEENSIDE_CASTLING));
-                        board_.movePiece(A1,D1);
-                        board_.movePiece(from,to);
-                    }else{
-                        assert(hasCastlingRights(BLACK_QUEENSIDE_CASTLING));
-                        board_.movePiece(A8,D8);
-                        board_.movePiece(from,to);
-                    }
-                case EN_PASSANT:
-                    board_.movePiece(from,to);
-                    const Square pawn = static_cast<Square>(sideToMove() == WHITE ? to-8 : to+8);
-                    board_.removePiece(pawn);
+            const Piece movingPiece = board_.pieceAt(from);
+
+            assert(movingPiece != NO_PIECE);
+            assert(colorOf(movingPiece) == color);
+
+            undo = UndoState{};
+            undo.castlingRights = castlingRights();
+            undo.enPassantSquare = enPassantSquare();
+            undo.halfmoveClock = halfmoveClock();
+            undo.fullmoveNumber = fullmoveNumber();
+
+            if (move.isCastle()) {
+                const CastlingRights required = flag == KING_CASTLE
+                    ? (color == WHITE
+                        ? WHITE_KINGSIDE_CASTLING
+                        : BLACK_KINGSIDE_CASTLING)
+                    : (color == WHITE
+                        ? WHITE_QUEENSIDE_CASTLING
+                        : BLACK_QUEENSIDE_CASTLING);
+
+                assert(hasCastlingRights(required));
             }
 
-            if(move.isPromotion()){
-                const PieceType promotion = move.promotionType();
-                if(move.isCapture()){
-                    board_.removePiece(to);
-                    board_.removePiece(from);
-                    board_.putPiece(makePiece(sideToMove(),promotion),to);
-                    return;
-                }
-                board_.removePiece(from);
-                board_.putPiece(makePiece(sideToMove(),promotion),to);
+            updateCastlingRights(move);
+
+            if (move.isCapture()) {
+                undo.capturedSquare = move.isEnPassant()
+                    ? static_cast<Square>(color == WHITE ? to - 8 : to + 8)
+                    : to;
+
+                undo.capturedPiece = board_.pieceAt(undo.capturedSquare);
+
+                assert(undo.capturedPiece != NO_PIECE);
+                assert(colorOf(undo.capturedPiece) != color);
+                assert(typeOf(undo.capturedPiece) != KING);
+
+                board_.removePiece(undo.capturedSquare);
             }
+
+            if (move.isPromotion()) {
+                assert(typeOf(movingPiece) == PAWN);
+
+                board_.removePiece(from);
+                board_.putPiece(
+                    makePiece(color, move.promotionType()),
+                    to
+                );
+            } else {
+                board_.movePiece(from, to);
+            }
+
+            if (flag == KING_CASTLE) {
+                board_.movePiece(
+                    color == WHITE ? H1 : H8,
+                    color == WHITE ? F1 : F8
+                );
+            } else if (flag == QUEEN_CASTLE) {
+                board_.movePiece(
+                    color == WHITE ? A1 : A8,
+                    color == WHITE ? D1 : D8
+                );
+            }
+
+            clearEnPassantSquare();
+
+            if (move.isDoublePawnPush()) {
+                setEnPassantSquare(
+                    static_cast<Square>(color == WHITE ? from + 8 : from - 8)
+                );
+            }
+
+            if (typeOf(movingPiece) == PAWN || move.isCapture()) {
+                setHalfmoveClock(0);
+            } else {
+                setHalfmoveClock(halfmoveClock() + 1);
+            }
+
+            if (color == BLACK) {
+                setFullmoveNumber(fullmoveNumber() + 1);
+            }
+
+            setSideToMove(oppositeColor(color));
         }
+
+        constexpr void unmakeMove(
+            Move move,
+            const UndoState& undo
+        ) noexcept {
+            assert(!move.isNull());
+
+            const Square from = move.from();
+            const Square to = move.to();
+            const Color color = oppositeColor(sideToMove());
+            const MoveFlag flag = move.flag();
+
+            if (move.isPromotion()) {
+                board_.removePiece(to);
+                board_.putPiece(makePiece(color, PAWN), from);
+            } else {
+                board_.movePiece(to, from);
+            }
+
+            if (flag == KING_CASTLE) {
+                board_.movePiece(
+                    color == WHITE ? F1 : F8,
+                    color == WHITE ? H1 : H8
+                );
+            } else if (flag == QUEEN_CASTLE) {
+                board_.movePiece(
+                    color == WHITE ? D1 : D8,
+                    color == WHITE ? A1 : A8
+                );
+            }
+
+            if (undo.capturedPiece != NO_PIECE) {
+                board_.putPiece(
+                    undo.capturedPiece,
+                    undo.capturedSquare
+                );
+            }
+
+            setCastlingRights(undo.castlingRights);
+
+            if (undo.enPassantSquare == NO_SQUARE) {
+                clearEnPassantSquare();
+            } else {
+                setEnPassantSquare(undo.enPassantSquare);
+            }
+
+            setHalfmoveClock(undo.halfmoveClock);
+            setFullmoveNumber(undo.fullmoveNumber);
+            setSideToMove(color);
+        }
+
     };
 }
