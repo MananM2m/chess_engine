@@ -2,7 +2,7 @@
 
 ## Current Build
 
-CMake builds the static library `chess_core` and links it into three
+CMake builds the static library `chess_core` and links it into four
 independent executables:
 
 | Target | Responsibility |
@@ -22,11 +22,10 @@ flowchart TD
 The core library remains independent of the application entry point,
 test runner, and benchmark runner.
 
-Implemented components currently include fundamental types, board
-constants, bitboard operations, bit scanning, population counting,
-and physical board representation.
-
-Other modules remain under development.
+Implemented components include fundamental types, bitboards, board and
+position representation, move encoding, attack generation, attack
+detection, legal move generation, and reversible move execution. Perft
+provides integration validation before the evaluation and search phases.
 
 ## Implemented Core Architecture
 
@@ -98,9 +97,8 @@ solely for determining castling eligibility and en passant targets.
 Position currently supports independent state construction,
 structural validation, copying, and resetting.
 
-Legal state transitions, automatic castling rights updates,
-en passant target expiration, and reversible move execution
-will be implemented in subsequent development phases.
+Position supports reversible game-state transitions, automatic castling
+rights updates, en passant target expiration, and move clock updates.
 
 This architecture also provides the internal representation
 required to support all six fields of FEN notation.
@@ -130,8 +128,9 @@ game-state consistency checks.
 Validation employs short-circuit evaluation to terminate
 immediately when a constraint fails.
 
-King-safety validation will be integrated after the
-implementation of attack generation.
+King safety is enforced during legal move generation. Position validity
+remains a separate structural check and does not prove historical
+reachability or validate each candidate move.
 
 Complete historical reachability analysis is outside the
 scope of the current validation system.
@@ -473,6 +472,103 @@ Future experiments will investigate:
 Production implementation selection will follow correctness
 verification and representative benchmarking.
 
+### Unified Attack Dispatch and Attack Detection
+
+Runtime piece dispatch and compile-time templated dispatch expose a
+common attack interface without duplicating specialized attack algorithms.
+Pawn attacks depend on color; sliding attacks depend on occupancy.
+
+`Position::attackersTo` identifies attacking source squares by generating
+reverse attacks from the target and intersecting them with the selected
+color's piece bitboards. Pawn attack directions are reversed. Queens
+participate in both orthogonal and diagonal attack sets.
+
+Attack detection includes pinned pieces and may query empty squares.
+`isSquareAttacked`, `isInCheck`, and `isInDoubleCheck` reuse the same
+attacker set rather than duplicating attack logic.
+
+### Move List and Pseudo-Legal Generation
+
+`MoveList` stores up to MAX_MOVES moves in a fixed-size array with a
+separate active count. Insertion, clearing, indexing, and iteration
+require no heap allocation.
+
+Non-pawn generators use the existing piece-specific attack functions,
+exclude friendly destinations and enemy king captures, and classify
+the remaining destinations as quiet moves or captures.
+
+Pawn generation separately handles single and double pushes, diagonal
+captures, four promotion choices per promotion destination, and en passant.
+The current implementation iterates individual pawns for clarity.
+
+Castling validates rights, original king and rook placement, intervening
+empty squares, and enemy attacks on the king's starting, transit, and
+destination squares. Attacks on the queenside b-file square or rook
+alone do not prevent castling.
+
+Individual generators append to a move list. The unified pseudo-legal
+generator clears its output list before invoking them.
+
+### Reversible Move Execution
+
+`Position::makeMove` accepts generated pseudo-legal moves and updates
+the board and game state without enforcing king safety. `UndoState`
+records the captured piece and its square, previous castling rights,
+en passant target, halfmove clock, and fullmove number.
+
+Captures remove the victim before relocating the moving piece. En passant
+records a capture square different from the destination. Promotions
+replace the pawn; castling relocates the rook as well as the king.
+
+Castling rights are removed when the king or an original rook moves,
+or when an original rook is captured. Double pushes establish en passant
+targets; other moves clear them. Pawn moves and captures reset the
+halfmove clock. Black moves increment the fullmove number.
+
+`unmakeMove` restores pieces and all recorded state, including the
+original side to move. It handles all move flags and permits the same
+position object to be reused during recursive search.
+
+### Legal Move Generation
+
+```mermaid
+flowchart TD
+    A[Generate pseudo-legal candidates] --> B[Save moving color and make candidate]
+    B --> C{Moving king is attacked?}
+    C -->|No| D[Append legal move]
+    C -->|Yes| E[Reject move]
+    D --> F[Unmake candidate]
+    E --> F
+    F --> G{More candidates?}
+    G -->|Yes| B
+    G -->|No| H[Return legal list]
+```
+
+This approach correctly handles pins, checks, double checks, discovered
+checks, and illegal en passant discovered attacks without specialized
+pin masks. Castling path safety is checked during candidate generation.
+Every candidate is undone, whether legal or illegal.
+
+### Perft Validation
+
+Perft recursively counts legal move sequences at exactly the requested
+depth, using a 64-bit node count. Depth zero returns one leaf. At depth
+one, the size of the legal move list is the node count.
+
+The regression suite checks published reference counts, mirrored
+positions, checkmate, stalemate, and preservation of the original
+position after traversal. Perft deliberately does not adjudicate
+repetition or the fifty-move rule.
+
+Perft divide is a diagnostic extension that reports each root move
+in UCI notation with its descendant count. This isolates mismatches
+to a particular branch and prepares reusable move serialization for
+the future UCI adapter.
+
+The reference perft suite passed in Linux Debug and Release using the
+corrected development implementations. Cross-platform verification
+of the new perft suite is pending.
+
 ## Performance Engineering Strategy
 
 The engine prioritizes correctness, modularity, and maintainability
@@ -506,8 +602,8 @@ for future FPGA-based attack generation experiments.
 | Module | Responsibility |
 | --- | --- |
 | Shared headers | Keep common value types in `types.hpp` and fixed definitions in `constants.hpp`. |
-| Core | Bitboards represent sets of squares. Board tracks piece placement. Position adds the side to move, castling rights, en passant state and clocks. Position will handle FEN and reversible state changes. |
-| Moves | Move describes a transition. Attacks computes controlled squares. Move generation builds candidates and enforces legality. |
+| Core | Bitboards represent sets of squares. Board tracks piece placement. Position handles FEN, historical game state, and reversible state changes. |
+| Moves | Move describes a transition. Attacks computes controlled squares. MoveList stores candidates; move generation enforces legality through make/check/unmake. |
 | Search | Negamax explores legal continuations with alpha-beta bounds. Move ordering prioritizes candidates. Quiescence extends tactical lines. The transposition table caches search results by position key. |
 | Evaluation | Combine material and piece-square tables into a score for search. Keep scoring independent of tree traversal so NNUE can later use the same score convention. |
 | Utilities | Zobrist keys identify positions for caching. A monotonic timer supports search budgets and benchmarks. |

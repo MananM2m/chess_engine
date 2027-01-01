@@ -1,14 +1,9 @@
 # Development roadmap
 
-The project has completed its foundational types, bitboard operations,
-population-count research, and physical board representation.
-
-Development is currently focused on occupancy-dependent
-sliding piece attack generation.
-
-The foundational board representation, position management,
-move encoding, non-sliding attack generation, and compile-time
-attack lookup tables have been implemented.
+The foundational chess core now supports attack detection, pseudo-legal
+and legal move generation, and reversible move execution. The next
+milestone is search and evaluation, following integration and verification
+of the perft regression suite.
 
 ## Foundation and Board Implementation Progress
 
@@ -183,9 +178,11 @@ attack lookup tables have been implemented.
 | Queen magic attack generation | Complete |
 | Exhaustive magic attack differential testing | Complete |
 | Compact sliding attack table storage | Complete |
+| Runtime piece-type attack dispatch | Complete |
+| Compile-time piece-type attack dispatch | Complete |
 | **Attack Generation Performance Research (deferred until playable engine)** | |
-| Exhaustive sliding attack algorithm comparison | Pending final verification |
-| Randomized sliding attack differential testing | Pending final verification |
+| Exhaustive sliding attack algorithm comparison | Complete |
+| Randomized sliding attack differential testing | Complete |
 | On-the-fly attack benchmarking | Planned |
 | Ray lookup attack benchmarking | Planned |
 | Occupancy lookup attack benchmarking | Planned |
@@ -196,37 +193,44 @@ attack lookup tables have been implemented.
 | Hardware-assisted occupancy compression (PEXT) | Planned |
 | Production attack algorithm selection | Planned |
 | **Attack Detection and King Safety** | |
-| Square attack detection | Next |
-| Attacking piece identification | Next |
-| Check detection | Planned |
-| Double-check detection | Planned |
+| Square attack detection | Complete |
+| Attacking piece identification | Complete |
+| Check detection | Complete |
+| Double-check detection | Complete |
 | Pin detection | Planned |
 | Discovered attack detection | Planned |
 | Check evasion masks | Planned |
 | King-safety position validation | Planned |
 | **Move Execution and Generation** | |
-| Pseudo-legal pawn move generation | Planned |
-| Pseudo-legal knight move generation | Planned |
-| Pseudo-legal bishop move generation | Planned |
-| Pseudo-legal rook move generation | Planned |
-| Pseudo-legal queen move generation | Planned |
-| Pseudo-legal king move generation | Planned |
-| Castling move generation | Planned |
-| En passant move generation | Planned |
-| Promotion move generation | Planned |
-| Compact move-list representation | Planned |
-| Move execution | Planned |
-| Move reversal and undo state | Planned |
-| Automatic castling rights transitions | Planned |
-| Automatic en passant state transitions | Planned |
-| Automatic move clock transitions | Planned |
-| Legal move filtering | Planned |
-| Legal move generation | Planned |
-| Checkmate detection | Planned |
-| Stalemate detection | Planned |
-| Perft implementation | Planned |
-| Published perft position validation | Planned |
-| Move generation performance benchmarking | Planned |
+| Pseudo-legal pawn move generation | Complete |
+| Pseudo-legal knight move generation | Complete |
+| Pseudo-legal bishop move generation | Complete |
+| Pseudo-legal rook move generation | Complete |
+| Pseudo-legal queen move generation | Complete |
+| Pseudo-legal king move generation | Complete |
+| Castling move generation | Complete |
+| En passant move generation | Complete |
+| Promotion move generation | Complete |
+| Compact move-list representation | Complete |
+| Move execution | Complete |
+| Move reversal and undo state | Complete |
+| Automatic castling rights transitions | Complete |
+| Automatic en passant state transitions | Complete |
+| Automatic move clock transitions | Complete |
+| Legal move filtering | Complete |
+| Legal move generation | Complete |
+| Checkmate detection | No-legal-moves and check primitives complete; game status API planned |
+| Stalemate detection | No-legal-moves primitive complete; game status API planned |
+| Perft implementation | Implemented; local integration verification pending |
+| Published perft position validation | Reference suite passed locally on Linux; CI verification pending |
+| UCI move serialization | Implementation task; local verification pending |
+| Perft divide | Implementation provided; local verification pending |
+| Move generation performance benchmarking | Deferred until playable engine |
+| **Evaluation and Search** | |
+| Material evaluation | Next |
+| Piece-square evaluation | Planned |
+| Negamax and alpha-beta pruning | Planned |
+| UCI protocol integration | Planned |
 
 ## Current Engineering Decisions
 
@@ -257,8 +261,8 @@ attack lookup tables have been implemented.
 - Use short-circuit evaluation for position validation.
 - Verify bitboard-based validation against independent
   coordinate-based reference implementations.
-- Defer king-safety validation until attack generation
-  is available.
+- Keep position structural validation independent of move-specific
+  king safety. Full historical reachability is not required for FEN parsing.
 - Separate attack generation from individual move legality.
 - Use parallel bitboard operations for bulk non-sliding
   piece attacks.
@@ -289,8 +293,8 @@ attack lookup tables have been implemented.
 - Use deterministic random seeds for reproducible magic number searches.
 - Precompute invariant search data before evaluating candidate multipliers.
 - Validate magic numbers exhaustively across relevant occupancy configurations.
-- Defer compact storage and advanced search optimizations until
-  correctness has been established.
+- Preserve compact and fixed-size attack storage as separate reference
+  implementations; defer advanced search optimizations.
 - Benchmark all sliding attack implementations before selecting
   production algorithms.
 - Integrate generated magic multipliers into immutable
@@ -307,6 +311,16 @@ attack lookup tables have been implemented.
 - Preserve runtime correctness checks in Release configurations.
 - Defer production sliding attack implementation selection until
   comparative benchmarking is complete.
+- Use fixed-capacity move lists to avoid heap allocation in the search path.
+- Generate attacks in reverse from the queried square and group queens
+  with orthogonal and diagonal sliders.
+- Generate pseudo-legal candidates before enforcing king safety.
+- Save irreversible state in UndoState and restore it after every trial move.
+- Check castling start, transit, and destination squares for enemy attacks.
+- Use make/check/unmake rather than specialized pin or check-evasion masks.
+- Validate legal move sequences with published perft counts before search.
+- Count depth-zero perft as one leaf and use 64-bit node totals.
+- Keep draw adjudication outside perft.
 
 
 | Phase | Milestone | Verification |
@@ -314,7 +328,7 @@ attack lookup tables have been implemented.
 | 1 | Project initialization | Build all four targets and run smoke tests in Debug and Release. |
 | 2 | Board representation and FEN parsing | Round-trip reference positions and reject malformed input. |
 | 3 | Pseudo-legal move generation | Compare candidate moves against hand-checked positions. |
-| 4 | Legal move generation and chess rules | Test pins, checks, castling, promotion, en passant and draw conditions. |
+| 4 | Legal move generation and chess rules | Test pins, checks, castling, promotion and en passant; draw adjudication remains planned. |
 | 5 | Perft validation | Match published node counts at multiple depths and check state restoration. |
 | 6 | Material and positional evaluation | Check material differences and score symmetry. |
 | 7 | Negamax and alpha-beta pruning | Compare shallow results with exhaustive search. |

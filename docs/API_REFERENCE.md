@@ -2527,6 +2527,184 @@ Each square receives exactly as many slots as its relevant occupancy
 configuration count. Existing fixed-size attack tables and public
 production attack wrappers are retained.
 
+# 19. Unified Attack Dispatch and Attack Detection
+
+## 19.1 Piece Attack Dispatch
+
+File: `include/engine/core/attacks.hpp`
+
+| API | Description |
+|---|---|
+| `pieceAttacks(PieceType, Square, Bitboard, Color)` | Runtime dispatch to the appropriate piece attack function. |
+| `pieceAttacks<P>(Square, Bitboard, Color)` | Compile-time dispatch using a piece-type template argument. |
+
+Occupancy is required for sliding pieces. Color determines pawn direction
+and is otherwise unused. The template rejects invalid piece types at
+compile time. The existing attack functions remain the implementation
+and return attacks, not legal destinations.
+
+## 19.2 Position Attack Queries
+
+File: `include/engine/core/position.hpp`
+
+| API | Description |
+|---|---|
+| `attackersTo(Square, Color) const` | Returns source squares of all pieces of the specified color attacking a target. |
+| `isSquareAttacked(Square, Color) const` | Tests whether at least one such attacker exists. |
+| `isInCheck(Color) const` | Tests whether the specified color's king is attacked. |
+| `isInCheck() const` | Tests the current side to move. |
+| `isInDoubleCheck(Color) const` | Tests whether at least two enemy pieces attack the specified king. |
+
+Attack queries use total occupancy, reversed pawn attack directions,
+and orthogonal/diagonal slider groups that include queens. Querying
+empty targets is supported. Pinned pieces still count as attackers.
+King-check queries require a valid color and exactly one king of that color.
+
+# 20. Move Lists and Pseudo-Legal Moves
+
+## 20.1 MoveList
+
+File: `include/engine/core/movelist.hpp`
+
+`MoveList` owns a fixed-capacity `std::array<Move, MAX_MOVES>`
+and an active-element count. No dynamic allocation is required.
+
+| API | Description |
+|---|---|
+| `push(Move)` | Appends a move; requires unused capacity. |
+| `clear()` | Resets the active count without overwriting storage. |
+| `size() const` | Returns the number of active moves. |
+| `empty() const` | Tests whether the active count is zero. |
+| `operator[](int) const` | Returns a const reference to an active move; requires a valid index. |
+| `begin() const` | Returns a pointer to the first active element. |
+| `end() const` | Returns a pointer one past the final active element. |
+
+## 20.2 Move Generation
+
+File: `include/engine/core/movegen.hpp`
+
+| API | Description |
+|---|---|
+| `generatePieceMoves<P>(const Position&, MoveList&)` | Appends pseudo-legal moves for non-pawn piece type P. |
+| `generatePawnPushes(const Position&, MoveList&)` | Appends single pushes, double pushes, and quiet promotions. |
+| `generatePawnCaptures(const Position&, MoveList&)` | Appends diagonal captures and capture promotions. |
+| `generateEnPassantMoves(const Position&, MoveList&)` | Appends en passant candidates for friendly pawns. |
+| `generatePawnMoves(const Position&, MoveList&)` | Combines pawn pushes, captures, and en passant. |
+| `generateCastlingMoves(const Position&, MoveList&)` | Appends valid castling candidates for both sides of the board. |
+| `generatePseudoLegalMoves(const Position&, MoveList&)` | Clears the output and generates all candidate moves for the side to move. |
+
+Individual generators append without clearing the supplied list.
+The unified generator clears the output. Non-pawn destinations exclude
+friendly pieces and enemy king captures. Promotion destinations
+generate four moves with distinct flags.
+
+Castling additionally checks rights, piece placement, empty path squares,
+and enemy attacks along the king's path. Other candidates may expose
+their own king to check and are filtered by the legal generator.
+
+# 21. Reversible Move Execution and Legal Move Generation
+
+## 21.1 UndoState
+
+File: `include/engine/core/undo.hpp`
+
+| Member | Type | Stored information |
+|---|---|---|
+| `capturedPiece` | `Piece` | Captured piece or NO_PIECE. |
+| `capturedSquare` | `Square` | Actual capture square or NO_SQUARE. |
+| `castlingRights` | `CastlingRights` | Previous castling rights. |
+| `enPassantSquare` | `Square` | Previous en passant target. |
+| `halfmoveClock` | `int` | Previous halfmove clock. |
+| `fullmoveNumber` | `int` | Previous fullmove number. |
+
+## 21.2 Position State Transitions
+
+| API | Description |
+|---|---|
+| `updateCastlingRights(Move)` | Removes affected rights using pre-move piece placement. |
+| `makeMove(Move, UndoState&)` | Saves historical state and executes a generated pseudo-legal move. |
+| `unmakeMove(Move, const UndoState&)` | Exactly reverses a previously made move using the matching undo record. |
+
+Move execution handles quiet moves, captures, double pawn pushes,
+both castling types, en passant, and all promotions. It also updates
+castling rights, en passant targets, clocks, and side to move.
+
+Callers must supply a generated pseudo-legal move and the matching
+undo record. These functions do not independently validate arbitrary
+external moves or check the moving king's safety.
+
+## 21.3 Legal Generation
+
+```cpp
+constexpr void generateLegalMoves(
+    Position& position,
+    MoveList& moves
+) noexcept;
+```
+
+Clears the output, generates pseudo-legal moves, applies each move,
+checks the original moving color's king, and restores the position.
+Only candidates that leave their own king safe are retained.
+The original position is preserved on return.
+
+A position with no legal moves is checkmate if the side to move is in
+check, otherwise stalemate. A dedicated game-status and draw-adjudication
+interface remains planned.
+
+# 22. Perft and Move Serialization
+
+## 22.1 Perft
+
+File: `include/engine/core/perft.hpp`
+
+```cpp
+inline std::uint64_t perft(Position& position, int depth) noexcept;
+```
+
+Counts legal move sequences reaching exactly the specified depth.
+Depth must be nonnegative; depth zero returns one. Depth one may
+return the legal move-list size directly. Every explored move is
+undone before returning. A checkmated or stalemated position contributes
+zero nodes at positive depth. Draw rules are deliberately excluded.
+
+## 22.2 Reference Test Coverage
+
+File: `tests/test_perft.cpp`
+
+| Reference position | Depth 3 | Depth 4 |
+|---|---:|---:|
+| Starting position | 8,902 | 197,281 |
+| Kiwipete | 97,862 | 4,085,603 |
+| Position 3 | 2,812 | 43,238 |
+| Position 4 | 9,467 | 422,333 |
+| Position 4 mirrored | 9,467 | 422,333 |
+| Position 5 | 62,379 | 2,103,487 |
+| Position 6 | 89,890 | 3,894,594 |
+| Checkmate | 0 | 0 |
+| Stalemate | 0 | 0 |
+
+Reference: [Chess Programming Wiki perft results](https://www.chessprogramming.org/Perft_Results).
+
+The suite compares expected and actual node counts and verifies FEN
+restoration after each call. Debug uses reduced depths for the larger
+positions. Release checks all depth-four cases, totaling 11,168,869
+leaf nodes. Both configurations passed with the corrected development
+implementation on Linux; cross-platform integration remains pending.
+
+## 22.3 Move Serialization and Perft Divide
+
+Interfaces prepared during the perft development milestone:
+
+| API | Description |
+|---|---|
+| `Move::toUCI() const` | Serializes source and destination in lowercase coordinate notation, appends a lowercase promotion character when needed, and uses 0000 for a null move. |
+| `perftDivide(Position&, int, std::ostream&)` | Prints descendant counts for each legal root move and returns the total. Requires positive depth and preserves the position. |
+
+Castling is serialized using the king's source and destination squares.
+En passant and ordinary captures use normal source/destination notation.
+The serializer does not include internal capture or special-move flags.
+Local integration and testing of these interfaces remain pending.
+
 # Implementation Conventions
 
 ## Coordinate System
@@ -2584,7 +2762,9 @@ implementations.
 | `tests/test_bitboard.cpp` | Bit manipulation, population counting, directional shifts, fill operations, bit scanning, isolation, extraction, reconstruction, and predicate validation |
 | `tests/test_board.cpp` | Board representation, piece accessors, occupancy, mutation, consistency, copying, exhaustive movement testing, and randomized differential testing. |
 | `tests/test_position.cpp` | Position initialization, game-state access and mutation, castling rights, en passant state, copying, resetting, and state independence. |
-| `tests/test_attacks.cpp` | Non-sliding attack generation, alternative algorithm verification, attack lookup tables, exhaustive boundary testing, randomized differential testing, and mathematical attack properties. |
+| `tests/test_attacks.cpp` | Attack generation, alternative algorithms, lookup tables, boundary tests, differential testing, and unified dispatch. |
+| `tests/test_movegen.cpp` | MoveList, pawn and non-pawn generation, castling, make/unmake, and randomized restoration tests. |
+| `tests/test_perft.cpp` | Published node counts, terminal positions, and recursive state restoration. |
 
 Runtime visualization is used to verify bitboard display output.
 
