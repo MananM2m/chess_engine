@@ -481,6 +481,238 @@ void testRandomPieceMoves() {
     }
 }
 
+bool samePositionState(const Position& a, const Position& b) {
+    if (a.sideToMove() != b.sideToMove() ||
+        a.castlingRights() != b.castlingRights() ||
+        a.enPassantSquare() != b.enPassantSquare() ||
+        a.halfmoveClock() != b.halfmoveClock() ||
+        a.fullmoveNumber() != b.fullmoveNumber()) {
+        return false;
+    }
+
+    for (int p = 0; p < NUM_PIECES; ++p) {
+        if (a.board().pieces(static_cast<Piece>(p)) !=
+            b.board().pieces(static_cast<Piece>(p))) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void testCastlingMoves() {
+    struct CastleCase {
+        std::string_view fen;
+        bool kingside;
+        bool queenside;
+    };
+
+    constexpr CastleCase cases[] = {
+        {"r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", true, true},
+        {"r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 1", true, true},
+        {"r3k2r/8/8/8/8/8/8/R3K2R w Q - 0 1", false, true},
+        {"r3k2r/8/8/8/8/8/8/R3K2R b k - 0 1", true, false},
+        {"r3k2r/8/8/8/8/8/8/R3K2R w - - 0 1", false, false},
+        {"4k3/8/8/8/8/8/8/RN2KB1R w KQ - 0 1", false, false},
+        {"rn2kb1r/8/8/8/8/8/8/4K3 b kq - 0 1", false, false},
+        {"k3r3/8/8/8/8/8/8/R3K2R w KQ - 0 1", false, false},
+        {"k4r2/8/8/8/8/8/8/R3K2R w KQ - 0 1", false, true},
+        {"k5r1/8/8/8/8/8/8/R3K2R w KQ - 0 1", false, true},
+        {"k2r4/8/8/8/8/8/8/R3K2R w KQ - 0 1", true, false},
+        {"k1r5/8/8/8/8/8/8/R3K2R w KQ - 0 1", true, false},
+        {"kr6/8/8/8/8/8/8/R3K2R w KQ - 0 1", true, true},
+        {"k6r/8/8/8/8/8/8/R3K2R w KQ - 0 1", true, true},
+        {"r3k2r/8/8/8/8/8/8/K4R2 b kq - 0 1", false, true},
+        {"r3k2r/8/8/8/8/8/8/K2R4 b kq - 0 1", true, false}
+    };
+
+    for (const auto& test : cases) {
+        Position position{};
+        requireMovegen(position.setFEN(test.fen), "Castling test FEN rejected");
+        MoveList moves{};
+        generateCastlingMoves(position, moves);
+        const bool white = position.sideToMove() == WHITE;
+        const Square from = white ? E1 : E8;
+
+        requireMovegen(moves.size() == static_cast<int>(test.kingside) +
+                                      static_cast<int>(test.queenside),
+                       "Wrong castling move count");
+        requireMovegen(std::count(moves.begin(), moves.end(),
+                         Move(from, white ? G1 : G8, KING_CASTLE)) ==
+                         static_cast<int>(test.kingside), "Wrong kingside castling");
+        requireMovegen(std::count(moves.begin(), moves.end(),
+                         Move(from, white ? C1 : C8, QUEEN_CASTLE)) ==
+                         static_cast<int>(test.queenside), "Wrong queenside castling");
+    }
+
+    Position start = Position::startingPosition();
+    MoveList moves{};
+    moves.push(Move(A1, A2));
+    generatePseudoLegalMoves(start, moves);
+    requireMovegen(moves.size() == 20, "Unified generator must clear and generate 20 moves");
+}
+
+void verifyTransition(std::string_view beforeFen, Move move, std::string_view afterFen) {
+    Position position{}, expected{};
+    requireMovegen(position.setFEN(beforeFen), "Before FEN rejected");
+    requireMovegen(expected.setFEN(afterFen), "After FEN rejected");
+    const Position original = position;
+
+    MoveList generated{};
+    generatePseudoLegalMoves(position, generated);
+    requireMovegen(std::count(generated.begin(), generated.end(), move) == 1,
+                   "Transition move was not generated");
+
+    UndoState undo{};
+    undo.capturedPiece = B_QUEEN;
+    undo.capturedSquare = H8;
+
+    const Square capturedSquare = !move.isCapture() ? NO_SQUARE
+        : move.isEnPassant() ? static_cast<Square>(
+              position.sideToMove() == WHITE ? move.to() - 8 : move.to() + 8)
+        : move.to();
+    const Piece captured = capturedSquare == NO_SQUARE ? NO_PIECE
+        : position.board().pieceAt(capturedSquare);
+
+    position.makeMove(move, undo);
+
+    requireMovegen(samePositionState(position, expected), "Incorrect post-move position");
+    requireMovegen(undo.capturedPiece == captured && undo.capturedSquare == capturedSquare,
+                   "Incorrect saved capture state");
+    requireMovegen(undo.castlingRights == original.castlingRights() &&
+                   undo.enPassantSquare == original.enPassantSquare() &&
+                   undo.halfmoveClock == original.halfmoveClock() &&
+                   undo.fullmoveNumber == original.fullmoveNumber(),
+                   "Incorrect saved game state");
+
+    position.unmakeMove(move, undo);
+    requireMovegen(samePositionState(position, original), "Incorrect restored position");
+}
+
+void testMakeUnmakeTransitions() {
+    verifyTransition("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        Move(E2, E4, DOUBLE_PAWN_PUSH),
+        "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
+
+    verifyTransition("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1",
+        Move(E7, E5, DOUBLE_PAWN_PUSH),
+        "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2");
+
+    verifyTransition("7k/8/8/3p4/8/8/8/K5N1 w - d6 0 2",
+        Move(G1, F3), "7k/8/8/3p4/8/5N2/8/K7 b - - 1 2");
+
+    verifyTransition("7k/8/8/3pP3/8/8/8/K7 w - d6 0 2",
+        Move(E5, D6, EN_PASSANT), "7k/8/3P4/8/8/8/8/K7 b - - 0 2");
+    verifyTransition("7k/8/8/8/3Pp3/8/8/K7 b - d3 0 2",
+        Move(E4, D3, EN_PASSANT), "7k/8/8/8/8/3p4/8/K7 w - - 0 3");
+
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 7 4",
+        Move(E1, G1, KING_CASTLE), "r3k2r/8/8/8/8/8/8/R4RK1 b kq - 8 4");
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 7 4",
+        Move(E1, C1, QUEEN_CASTLE), "r3k2r/8/8/8/8/8/8/2KR3R b kq - 8 4");
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 7 4",
+        Move(E8, G8, KING_CASTLE), "r4rk1/8/8/8/8/8/8/R3K2R w KQ - 8 5");
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 7 4",
+        Move(E8, C8, QUEEN_CASTLE), "2kr3r/8/8/8/8/8/8/R3K2R w KQ - 8 5");
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 7 4",
+        Move(A1, A8, CAPTURE), "R3k2r/8/8/8/8/8/8/4K2R b Kk - 0 4");
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 7 4",
+        Move(H8, H1, CAPTURE), "r3k3/8/8/8/8/8/8/R3K2r w Qq - 0 5");
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 7 4",
+        Move(H1, H2), "r3k2r/8/8/8/8/8/7R/R3K3 b Qkq - 8 4");
+    verifyTransition("r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 7 4",
+        Move(E8, E7), "r6r/4k3/8/8/8/8/8/R3K2R w KQ - 8 5");
+    verifyTransition("r3k3/1P6/8/8/8/8/8/4K3 w q - 3 1",
+        Move(B7, A8, QUEEN_PROMOTION_CAPTURE), "Q3k3/8/8/8/8/8/8/4K3 b - - 0 1");
+    verifyTransition("4k3/8/8/8/8/8/6p1/4K2R b K - 3 2",
+        Move(G2, H1, KNIGHT_PROMOTION_CAPTURE), "4k3/8/8/8/8/8/8/4K2n w - - 0 3");
+    verifyTransition("7k/P7/8/8/8/8/8/4K3 w - - 8 1",
+        Move(A7, A8, ROOK_PROMOTION), "R6k/8/8/8/8/8/8/4K3 b - - 0 1");
+    verifyTransition("4k3/8/8/8/8/8/7p/K7 b - - 8 2",
+        Move(H2, H1, BISHOP_PROMOTION), "4k3/8/8/8/8/8/8/K6b w - - 0 3");
+}
+
+void testGeneratedMakeUnmake() {
+    constexpr std::string_view fens[] = {
+        "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 8 1",
+        "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 8 1",
+        "r1b4k/1P6/8/8/8/8/8/K7 w - - 0 1",
+        "7k/8/8/8/8/8/1p6/R1B4K b - - 0 1",
+        "k3r3/8/8/3pP3/8/8/8/4K3 w - d6 0 2",
+        "7k/8/8/8/2pPp3/8/8/K7 b - d3 0 2",
+        "k3r3/8/8/8/8/8/4R3/4K3 w - - 0 1"
+    };
+
+    for (const auto fen : fens) {
+        Position position{};
+        requireMovegen(position.setFEN(fen), "Round-trip FEN rejected");
+        const Position original = position;
+        MoveList moves{};
+        generatePseudoLegalMoves(position, moves);
+
+        for (const Move move : moves) {
+            UndoState undo{};
+            position.makeMove(move, undo);
+            requireMovegen(position.board().isConsistent(), "Inconsistent board after move");
+            position.unmakeMove(move, undo);
+            requireMovegen(samePositionState(position, original), "Generated move failed round trip");
+        }
+    }
+}
+
+void testRandomMoveSequences() {
+    std::mt19937_64 rng(42);
+
+    struct HistoryEntry {
+        Move move;
+        UndoState undo;
+        Position before;
+    };
+
+    for (int game = 0; game < 32; ++game) {
+        Position position = Position::startingPosition();
+        std::vector<HistoryEntry> history;
+
+        for (int ply = 0; ply < 32; ++ply) {
+            MoveList candidates{}, legal{};
+            generatePseudoLegalMoves(position, candidates);
+            const Color mover = position.sideToMove();
+            const Position original = position;
+
+            for (const Move move : candidates) {
+                UndoState undo{};
+                position.makeMove(move, undo);
+                if (!position.isInCheck(mover)) {
+                    legal.push(move);
+                }
+                position.unmakeMove(move, undo);
+                requireMovegen(samePositionState(position, original), "Random candidate failed restoration");
+            }
+
+            if (legal.empty()) {
+                break;
+            }
+
+            const Move selected = legal[static_cast<int>(rng() % legal.size())];
+            UndoState undo{};
+            position.makeMove(selected, undo);
+            history.push_back({selected, undo, original});
+            requireMovegen(position.isValid(), "Legal sequence produced invalid position");
+        }
+
+        while (!history.empty()) {
+            const HistoryEntry& entry = history.back();
+            position.unmakeMove(entry.move, entry.undo);
+            requireMovegen(samePositionState(position, entry.before), "History restoration failed");
+            history.pop_back();
+        }
+
+        requireMovegen(samePositionState(position, Position::startingPosition()),
+                       "Random game failed to restore starting position");
+    }
+}
+
 }
 
 void runMovegenTests() {
@@ -491,6 +723,10 @@ void runMovegenTests() {
     testRandomPieceMoves();
     requireMovegen(testStartingPawnMoves(), "Incorrect starting pawn moves");
     testPawnMovePositions();
+    testCastlingMoves();
+    testMakeUnmakeTransitions();
+    testGeneratedMakeUnmake();
+    testRandomMoveSequences();
 
-    std::cout << "All MoveList and pawn/non-pawn pseudo-legal move generation tests passed.\n";
+    std::cout << "All move generation and make/unmake tests passed.\n";
 }

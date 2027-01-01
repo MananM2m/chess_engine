@@ -22,9 +22,7 @@ namespace chess {
         std::uint16_t data_ = 0;
 
     public:
-        constexpr bool operator==(const Move& other) const noexcept {
-            return data_ == other.data_;
-        }
+        constexpr bool operator==(const Move& other) const noexcept = default;  
         
         constexpr Move() noexcept = default;
 

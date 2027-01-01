@@ -231,4 +231,11 @@ namespace chess {
         generateCastlingMoves(position, moves);
     }
 
+    constexpr void generateLegalMoves(
+        Position& position,
+        MoveList& moves
+    ) noexcept{
+        
+    }
+
 }
