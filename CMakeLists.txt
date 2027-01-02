@@ -23,7 +23,6 @@ add_library(chess_core STATIC
     src/search/quiescence.cpp
     src/search/transposition.cpp
     src/evaluation/evaluation.cpp
-    src/evaluation/piece_square_tables.cpp
     src/protocol/uci.cpp
     src/utils/zobrist.cpp
     src/utils/timer.cpp

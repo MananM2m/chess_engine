@@ -1,6 +1,7 @@
 #include <iostream>
 #include "engine/core/bitboard.hpp"
 #include "engine/core/position.hpp"
+#include "engine/search/search.hpp"
 
 using namespace chess;
 
@@ -9,10 +10,10 @@ int main() {
 
     Position position{Position::startingPosition()};
     
-    position.setFEN("1rb1kbnr/p1q1p1pp/1pnp4/2p2pP1/2P1P3/3P1Q2/PP2NP1P/RNB1KBR1 w Qk f6 0 1");
+    position.setFEN("r1bqkbnr/pp1p1pp1/n1p4p/4p2Q/2B5/4P3/PPPP1PPP/RNB1K1NR w KQkq e6 0 1");
 
     printBoard(position.board(), std::cout);
-    std::cout << position.toFEN();
+    std::cout << (search(position,2).bestMove).toUCI();
     return 0;
  }
 
